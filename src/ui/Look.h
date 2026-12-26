@@ -2,7 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (SYSTEMFEHLER) */
 /* SYSTEMFEHLER's look: dark metal brushed lengthwise between two raw aluminium cheeks, milled black knobs each standing
  * in a ring of light, sliders with a rod of light in their caps, buttons in thin pale frames that glow from inside. One
- * light for all of it: cyan. What a setting has no use for goes dark. The parts are rendered in 3D (tools/parts).
+ * light for all of it: a dark, poisonous green. What a setting has no use for goes dark. The parts are rendered in 3D (tools/parts).
  * The fonts are embedded (Saira Semi Condensed, Michroma, Share Tech Mono: SIL OFL, fonts/). */
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -12,7 +12,7 @@ namespace sfui
 {
 namespace col
 {
-const juce::Colour panel{0xff212326}, legend{0xffe4e6e6}, dim{0xff9da2a6}, line{0xffb9bfc3}, glow{0xff1fc8f0}, cyan{0xff4adcf6}, oledBg{0xff020607}, oled{0xff8feafc};
+const juce::Colour panel{0xff212326}, legend{0xffe4e6e6}, dim{0xff9da2a6}, line{0xffb9bfc3}, glow{0xff3aa50c}, light{0xff62c428}, oledBg{0xff030602}, oled{0xff86d446};
 }
 enum class Face { label, title, logo, mono };
 

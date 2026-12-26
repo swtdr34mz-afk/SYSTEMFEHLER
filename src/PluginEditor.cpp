@@ -17,6 +17,7 @@ namespace
 constexpr float X0 = 44.0f, X1 = 1516.0f, CHEEK = 24.0f;
 constexpr float ROWY[4] = {14.0f, 140.0f, 266.0f, 392.0f}, STRIP = 520.0f, MID = 60.0f, NAME = 99.0f;   /* (MID, NAME: the knobs' middle, their names', under a row's top) */
 constexpr float KR = 19.0f, KB = 24.0f;          /* a knob's grip, CUTOFF's and COLOR's */
+constexpr float GK = 74.0f;                      /* a knob's room */
 constexpr float KEYS = 0.90f, ERRS = 0.80f;      /* the buttons' size against their pictures */
 constexpr float FS = 0.86f, TRAVEL = 118.0f * FS;   /* the sliders' size, a cap's way */
 constexpr float LS = 16.4f, LL = 15.0f, LT = 18.5f;   /* the print: names, lists, titles */
@@ -198,11 +199,15 @@ public:
     LedList(Panel &p, Target t, juce::String lbl, juce::StringArray n) : names(std::move(n)), panel(p), target(std::move(t)), label(std::move(lbl)) {}
     Lit useful;
     juce::StringArray names;
-    float rowH = 13.0f;
+    float rowH = 13.0f, split = 0.0f;            /* (split: a second column begins here) */
+    int rows = 0;                                /* how many to a column; 0: all in one */
+    int perCol() const { return rows > 0 ? rows : names.size(); }
     juce::Rectangle<float> item(int i) const
     {
         auto r = getLocalBounds().toFloat();
-        return {r.getX(), r.getY() + (r.getHeight() - rowH * (float)names.size()) * 0.5f + rowH * (float)i, r.getWidth(), rowH};
+        const int c = i / perCol();
+        return {r.getX() + (c ? split : 0.0f), r.getY() + (r.getHeight() - rowH * (float)perCol()) * 0.5f + rowH * (float)(i % perCol()),
+                c ? r.getWidth() - split : perCol() < names.size() ? split : r.getWidth(), rowH};
     }
     void paint(juce::Graphics &g) override
     {
@@ -378,7 +383,7 @@ public:
         auto in = r.reduced(10.0f, 5.0f);
         const bool play = panel.page() == Panel::PG_PLAY;
         if (!play && line2.isEmpty()) {          /* (an edit page: its cells; a short one leaves room for the wave) */
-            if (panel.page() == Panel::PG_PATCH)
+            if (false)
                 drawWave(g, r.reduced(10.0f, 0.0f).withTop(r.getCentreY() + 3.0f).withTrimmedBottom(5.0f), wave);
             return;
         }
@@ -446,7 +451,7 @@ public:
                 l2 << (part ? ", upper: " : ", lower: ") << panel.proc.programName(1 - part);
             } else {
                 static const char *const M[3] = {"system", "achter", "sechser"}, *const K[3] = {"poly", "mono", "unison"};
-                l2 << M[panel.proc.value(part, P_MODEL)] << ", " << (panel.proc.gvalue(G_VOICES) ? "16 voices" : "8 voices") << ", " << K[panel.proc.value(part, P_VMODE)];
+                l2 << M[panel.proc.value(part, P_MODEL)] << ", " << juce::String(NVOICES[panel.proc.gvalue(G_VOICES) & 3]) + " voices" << ", " << K[panel.proc.value(part, P_VMODE)];
             }
         }
         const juce::String nr = juce::String(panel.proc.getCurrentProgram() + 1).paddedLeft('0', 3);
@@ -455,7 +460,7 @@ public:
         line2 = l2;
         num = nr;
         page = pg;
-        if (pg == Panel::PG_PLAY || pg == Panel::PG_PATCH) {
+        if (pg == Panel::PG_PLAY) {
             const bool on = panel.proc.meter.load() > 0.003f;
             if (on)
                 grab();
@@ -789,14 +794,15 @@ juce::String Panel::textOf(juce::RangedAudioParameter *p) const { return p ? wor
 juce::String Panel::wordFor(juce::RangedAudioParameter *p, int value) const
 {
     for (int part = 0; part < 2; part++)
-        for (int i : {P_O1_WAVE, P_O2_WAVE, P_LFO_WAVE, P_F_TYPE, P_LFO_RATE, P_DC_TIME, P_HPF})
+        for (int i : {(int)P_O1_WAVE, (int)P_O2_WAVE, (int)P_F_TYPE, (int)P_DC_TIME, (int)P_HPF, lfoP(0, P_LFO_WAVE), lfoP(1, P_LFO_WAVE), lfoP(2, P_LFO_WAVE), lfoP(3, P_LFO_WAVE),
+                      lfoP(0, P_LFO_RATE), lfoP(1, P_LFO_RATE), lfoP(2, P_LFO_RATE), lfoP(3, P_LFO_RATE)})
             if (p == proc.param(part, i)) {
-                if (i == P_LFO_RATE && !proc.value(part, P_TSYNC)) {
+                if (i >= P_LFO_VAR && i < P_O1_VAR && (i - P_LFO_RATE) % (P_L2_VAR - P_LFO_VAR) == 0 && !proc.value(part, P_TSYNC)) {
                     const float hz = lfoHz(unit(value));
                     return juce::String(hz, hz < 10.0f ? 2 : hz < 100.0f ? 1 : 0) + " Hz";
                 }
                 int16_t v[NPARAM] = {};
-                for (int k : {(int)P_MODEL, (int)P_O1_VAR, (int)P_O2_VAR, (int)P_LFO_VAR, (int)P_F_VAR, (int)P_TSYNC, (int)P_DC_TYPE, i})
+                for (int k : {(int)P_MODEL, (int)P_O1_VAR, (int)P_O2_VAR, (int)P_LFO_VAR, (int)P_L2_VAR, (int)P_L3_VAR, (int)P_L4_VAR, (int)P_F_VAR, (int)P_TSYNC, (int)P_DC_TYPE, i})
                     v[k] = (int16_t)proc.value(part, k);
                 v[i] = (int16_t)value;
                 char t[40];
@@ -986,7 +992,8 @@ juce::RangedAudioParameter *Panel::cellParam(int i, juce::String &name) const
     static const C NONE{"", -1, false};
     static const std::vector<C> PAGES[NPAGES] = {
         {},
-        {{"AMP MODE", P_AMPMODE, false}, {"KEY MODE", P_VMODE, false}, {"UNI DETUNE", P_UNIDET, false}, {"SPREAD", G_SPREAD, true}},
+        {{"AMP MODE", P_AMPMODE, false}, {"KEY MODE", P_VMODE, false}, {"UNI DETUNE", P_UNIDET, false}, {"SPREAD", G_SPREAD, true},
+         {"AMP VELO", P_A_VEL, false}, {"AGE", P_COND, false}, {"PRE DELAY", P_RV_PRE, false}, {"TEMPO SYNC", P_TSYNC, false}},
         {{"BEND RANGE", P_BEND_RNG, false}, {"BEND GAIN", P_BEND_GAIN, false}, {"BEND PITCH", P_BS_PITCH, false}, {"BEND FILTER", P_BS_FILT, false},
          {"WHEEL PITCH", P_MS_PITCH, false}, {"WHEEL FILT", P_MS_FILT, false}, {"TOUCH FILT", P_AT_FILT, false}, {"TRANSPOSE", G_TRANSP, true}},
         {{"NOTE 1", P_CH1, false}, {"NOTE 2", P_CH2, false}, {"NOTE 3", P_CH3, false}, {"NOTE 4", P_CH4, false}, {"NOTE 5", P_CH5, false}, {"NOTE 6", P_CH6, false}, {"NOTE 7", P_CH7, false}, {"NOTE 8", P_CH8, false}},
@@ -1075,6 +1082,7 @@ void Panel::build()
     auto P = [this, part](int p) { return Target([this, part, p] { return proc.param(part(), p); }); };
     auto Gp = [this](int g) { return Target([this, g] { return proc.gparam(g); }); };
     auto use = [this](int p) { return Lit([this, p] { return useful(p); }); };
+    auto LP = [this, part](int p) { return Target([this, part, p] { return proc.param(part(), lfoP(lfoNow, p)); }); };   /* (the LFO the panel shows) */
     auto legend = [this](const juce::String &t, float cx, float cy, float size = LS) { legends.push_back({t, {cx - 50.0f, cy - 9.0f, 100.0f, 18.0f}, size}); };
     int seeds = 1;
     /* a knob, its middle at x, y; its name under it. Round it its scale: the ends, or (steps) every place; the middle's tick where it goes both ways */
@@ -1162,16 +1170,23 @@ void Panel::build()
     auto K = [&](int p, const char *tip, const char *lbl, bool both = false, float w = 58.0f, float r = KR) {
         return Item{w, [=, &knob](float x, float y) { knob(P(p), tip, lbl, x, y + MID, use(p), both, r); }};
     };
-    auto L = [&](int p, const char *tip, juce::StringArray names, float w, float rowH = 13.9f) {
+    /* a choice: a lamp to each, a click takes it. under: its name; rows, split: in two columns */
+    auto LT_ = [&](Target t, Lit lit, const char *tip, juce::StringArray names, float w, const char *under = nullptr, int rows = 0, float split = 0.0f, float rowH = 14.4f) {
         return Item{w, [=, this](float x, float y) {
-                        auto *l = add<LedList>(*this, P(p), tip, names);
+                        auto *l = add<LedList>(*this, t, tip, names);
                         l->rowH = rowH;
-                        l->useful = use(p);
-                        l->setBounds(juce::Rectangle<float>(w - 1.0f, rowH * (float)names.size() + 2.0f).withCentre({x + 1.0f, y + (names.size() > 6 ? 63.5f : 63.0f)}).toNearestInt());
+                        l->rows = rows;
+                        l->split = split;
+                        l->useful = lit;
+                        const int n = l->perCol();
+                        l->setBounds(juce::Rectangle<float>(w - 1.0f, rowH * (float)n + 2.0f).withCentre({x + 1.0f, y + (under ? 57.0f : 65.0f)}).toNearestInt());
                         for (int i = 0; i < names.size(); i++)
                             spots.push_back({juce::String(tip) + " #" + juce::String(i), l->item(i).getCentre() + l->getPosition().toFloat()});
+                        if (under)
+                            legend(under, x, y + NAME);
                     }};
     };
+    auto L = [&](int p, const char *tip, juce::StringArray names, float w, const char *under = nullptr, int rows = 0, float split = 0.0f, float rowH = 14.4f) { return LT_(P(p), use(p), tip, names, w, under, rows, split, rowH); };
     auto B = [&](int p, const char *tip, const char *lbl, float w = 48.0f) {
         return Item{w, [=, &toggle](float x, float y) { toggle(Btn::PLAIN, p, tip, lbl, x, y + MID, NAME - MID); }};
     };
@@ -1179,15 +1194,6 @@ void Panel::build()
         return Item{54.0f, [=, &toggle](float x, float y) {
                         toggle(Btn::PLAIN, p, tip, lbl, x, y + 34.0f, 20.0f);
                         toggle(Btn::PLAIN, q, tip2, lbl2, x, y + 79.0f, 20.0f);
-                    }};
-    };
-    auto VAR = [&](int p, const char *tip) {     /* VARIATION: a button stepping on, its lamps beside it */
-        return Item{58.0f, [=, this, &button](float x, float y) {
-                        button(Btn::PLAIN, tip, "VARIATION", x, y + MID, [this, part, p, tip] {
-                            const int lo = PARAMS[p].lo, n = PARAMS[p].hi - lo + 1;
-                            proc.setValue(part(), p, lo + (proc.value(part(), p) - lo + 1) % n);
-                            touch(tip, proc.param(part(), p));
-                        }, [] { return 0.0f; }, P(p), NAME - MID);
                     }};
     };
     auto screen = [&](Screen::What wh, int p, const char *tip, juce::Rectangle<float> r) {
@@ -1200,14 +1206,26 @@ void Panel::build()
         return Item{w, [=, &screen](float x, float y) { screen(wh, p, tip, juce::Rectangle<float>(w - 14.0f, 70.0f).withCentre({x, y + 63.0f})); }};
     };
 
+    /* one order for the whole panel: lamps are choices, knobs are amounts, and they stand on one grid */
+    auto KL = [&](int p, const char *tip, const char *lbl, bool both = false, float w = GK, float r = KR) {
+        return Item{w, [=, &knob](float x, float y) { knob(LP(p), tip, lbl, x, y + MID, {}, both, r); }};
+    };
+    auto BL = [&](float x, float y, int p, const char *tip, const char *lbl) {
+        button(Btn::PLAIN, tip, lbl, x, y, [this, part, p, tip] { const int q = lfoP(lfoNow, p); proc.setValue(part(), q, proc.value(part(), q) ? 0 : 1); touch(tip, proc.param(part(), q)); },
+               [this, part, p] { return proc.value(part(), lfoP(lfoNow, p)) ? 1.0f : 0.0f; }, LP(p), 20.0f);
+    };
     row(X0, X1, ROWY[0], {
-        {"LFO", {VAR(P_LFO_VAR, "LFO VARIATION"), L(P_LFO_VAR, "LFO VARIATION", {"1", "2", "3"}, 26.0f), K(P_LFO_WAVE, "LFO WAVE", "WAVE"), L(P_LFO_WAVE, "LFO WAVE", {"Sine", "Triangle", "Saw", "Square", "S + H", "Random"}, 66.0f),
-                 K(P_LFO_FADE, "FADE TIME", "FADE"), K(P_LFO_RATE, "LFO RATE", "RATE"), K(P_LFO_PITCH, "LFO PITCH", "PITCH", true), K(P_LFO_FILT, "LFO FILTER", "FILTER", true), K(P_LFO_AMP, "LFO AMP", "AMP", true),
-                 B2(P_LFO_KTRIG, "KEY TRIG", "KEY TRIG", P_LFO_TENV, "TRIG ENV", "TRIG ENV")}},
-        {"OSC 3 / SUB", {K(P_O3_WAVE, "OSC 3 WAVE", "WAVE"), L(P_O3_WAVE, "OSC 3 WAVE", {"Sine -2", "Sine -1", "Sine", "Triangle", "Tri -1", "Tri -2"}, 64.0f), K(P_O3_COLOR, "OSC 3 COLOR", "COLOR", false, 62.0f, KB), K(P_O3_TUNE, "OSC 3 TUNE", "TUNE", true)}},
-        {"MIXER", {K(P_MIX_1, "OSC 1 LEVEL", "OSC 1"), K(P_MIX_2, "OSC 2 LEVEL", "OSC 2"), K(P_MIX_3, "OSC 3 LEVEL", "OSC 3"), K(P_MIX_N, "NOISE LEVEL", "NOISE"), B(P_NOISE, "NOISE TYPE", "WHITE", 46.0f)}},
-        {"ARPEGGIO", {B(P_ARP_ON, "ARPEGGIO", "ON"), K(P_ARP_TYPE, "ARP TYPE", "MODE"), L(P_ARP_TYPE, "ARP TYPE", {"1 Oct Up", "1 Oct U/D", "1 Oct Dn", "2 Oct Dn", "2 Oct U/D", "2 Oct Up"}, 72.0f), K(P_ARP_STEP, "ARP STEP", "STEP"),
-                      L(P_ARP_STEP, "ARP STEP", {"1/4", "1/8", "1/16", "1/4 T", "1/8 T", "1/16 T"}, 48.0f)}}});
+        {"LFO", {Item{104.0f, [&, this](float x, float y) {   /* which one the section shows: lit; the others glimmer as they swing */
+                       static const char *const N[4] = {"1", "2", "3", "4"};
+                       for (int k = 0; k < NLFO; k++)
+                           button(Btn::PLAIN, "LFO " + juce::String(k + 1), N[k], x + (k & 1 ? 24.0f : -24.0f), y + (k > 1 ? 79.0f : 34.0f), [this, k] { lfoNow = k; for (auto *l : live) l->poll(); message("LFO " + juce::String(k + 1)); },
+                                  [this, k] { return lfoNow == k ? 1.0f : busy(k) ? 0.10f + 0.30f * proc.lfo[proc.editPart()][k].load() : 0.0f; }, {}, 20.0f);
+                   }},
+                   LT_(LP(P_LFO_WAVE), {}, "LFO WAVE", {"Sine", "Triangle", "Saw", "Square", "S + H", "Random"}, 74.0f), LT_(LP(P_LFO_VAR), {}, "LFO VARIATION", {"Plain", "Dual", "Reso"}, 60.0f, "TYPE"),
+                   KL(P_LFO_RATE, "LFO RATE", "RATE", false, 82.0f, KB), KL(P_LFO_FADE, "FADE TIME", "FADE"), KL(P_LFO_PITCH, "LFO PITCH", "PITCH", true), KL(P_LFO_FILT, "LFO FILTER", "FILTER", true), KL(P_LFO_AMP, "LFO AMP", "AMP", true),
+                   Item{62.0f, [&](float x, float y) { BL(x, y + 34.0f, P_LFO_KTRIG, "KEY TRIG", "KEY TRIG"); BL(x, y + 79.0f, P_LFO_TENV, "TRIG ENV", "TRIG ENV"); }}}},
+        {"OSC 3 / SUB", {L(P_O3_WAVE, "OSC 3 WAVE", {"Sine -2", "Sine -1", "Sine", "Triangle", "Tri -1", "Tri -2"}, 74.0f), K(P_O3_COLOR, "OSC 3 COLOR", "COLOR", false, 82.0f, KB), K(P_O3_TUNE, "OSC 3 TUNE", "TUNE", true, GK)}},
+        {"MIXER", {K(P_MIX_1, "OSC 1 LEVEL", "OSC 1", false, GK), K(P_MIX_2, "OSC 2 LEVEL", "OSC 2", false, GK), K(P_MIX_3, "OSC 3 LEVEL", "OSC 3", false, GK), K(P_MIX_N, "NOISE LEVEL", "NOISE", false, GK), B(P_NOISE, "NOISE TYPE", "WHITE", 56.0f)}}});
 
     /* ---- the two oscillators, one beside the other */
     auto osc = [&](int o) {
@@ -1215,19 +1233,20 @@ void Panel::build()
         static const char *const T[2][8] = {{"OSC 1 VARIATION", "OSC 1 WAVE", "OSC 1 OCTAVE", "OSC 1 COLOR", "OSC 1 COLOR MOD", "OSC 1 COARSE TUNE", "OSC 1 FINE TUNE", "OSCILLATOR 1"},
                                             {"OSC 2 VARIATION", "OSC 2 WAVE", "OSC 2 OCTAVE", "OSC 2 COLOR", "OSC 2 COLOR MOD", "OSC 2 COARSE TUNE", "OSC 2 FINE TUNE", "OSCILLATOR 2"}};
         auto &t = T[o];
-        Sec sc{t[7], {VAR(b, t[0]), L(b, t[0], {"Analog", "Digital", "FM 2 Op", "FM 5 Op"}, 63.0f), K(b + 1, t[1], "WAVE", false, 56.0f), SCR(o ? Screen::WAVE2 : Screen::WAVE1, b + 1, t[1], 103.0f), K(b + 2, t[2], "OCTAVE", false, 56.0f),
-                      L(b + 2, t[2], {"64'", "32'", "16'", "8'", "4'", "2'"}, 33.0f), K(b + 3, t[3], "COLOR", false, 67.0f, 23.0f), K(b + 4, t[4], "MOD", false, 58.0f), L(b + 4, t[4], {"Manual", "LFO", "Pitch Env", "Filter Env", "Amp Env", "Osc 3"}, 67.0f),
-                      K(b + 5, t[5], "COARSE", true, 56.0f), K(b + 6, t[6], "FINE", true, 54.0f)}};
+        Sec sc{t[7], {L(b, t[0], {"Analog", "Digital", "FM 2 Op", "FM 5 Op"}, 72.0f, "TYPE"), K(b + 1, t[1], "WAVE", false, 68.0f), SCR(o ? Screen::WAVE2 : Screen::WAVE1, b + 1, t[1], 110.0f),
+                      L(b + 2, t[2], {"64'", "32'", "16'", "8'", "4'", "2'"}, 70.0f, "OCTAVE", 3, 36.0f, 17.0f), K(b + 3, t[3], "COLOR", false, 78.0f, KB),
+                      L(b + 4, t[4], {"Manual", "Pitch Env", "Filter Env", "Amp Env", "Osc 3", "LFO 1", "LFO 2", "LFO 3", "LFO 4"}, 128.0f, "COLOR MOD", 5, 74.0f, 14.0f),
+                      K(b + 5, t[5], "COARSE", true, 66.0f), K(b + 6, t[6], "FINE", true, 66.0f)}};
         if (o)
             sc.items.push_back(B2(P_O2_RING, "RING", "RING", P_O2_SYNC, "SYNC", "SYNC"));
         else
-            sc.items.push_back(K(P_O1_XMOD, "CROSS MOD", "X-MOD", false, 54.0f));
+            sc.items.push_back(K(P_O1_XMOD, "CROSS MOD", "X-MOD", false, 64.0f));
         return sc;
     };
     row(X0, X1, ROWY[1], {osc(0), osc(1)});
 
     /* ---- the envelopes at the right, two rows tall: their pictures, their long sliders */
-    const float EX = X1 - 392.0f, ey = ROWY[2], FY = ey + 164.0f, FW = 32.0f;
+    const float EX = X1 - 434.0f, ey = ROWY[2], FY = ey + 164.0f, FW = 37.0f;
     auto fader = [&](int p, const char *tip, const char *lbl, float x) {
         auto *f = add<Fader>(*this, P(p), tip);
         f->at = {x, FY};
@@ -1245,12 +1264,12 @@ void Panel::build()
     };
     {
         const float w4 = 4.0f * FW + 10.0f, xp = EX, xa = X1 - w4, xf = xa - 20.0f - w4;
-        heading("PITCH", xp, xp + 74.0f, ey, 246.0f);
+        heading("PITCH", xp, xp + 78.0f, ey, 246.0f);
         heading("FILTER ENV", xf, xf + w4, ey, 246.0f);
         heading("AMP ENV", xa, xa + w4, ey, 246.0f);
-        knob(P(P_PE_INT), "PITCH ENV", "AMOUNT", xp + 37.0f, ey + 45.0f, use(P_PE_INT), true, 17.0f);
-        fader(P_PE_A, "PITCH ATTACK", "A", xp + 37.0f - FW * 0.55f);
-        fader(P_PE_D, "PITCH DECAY", "D", xp + 37.0f + FW * 0.55f);
+        knob(P(P_PE_INT), "PITCH ENV", "AMOUNT", xp + 39.0f, ey + 45.0f, use(P_PE_INT), true, 17.0f);
+        fader(P_PE_A, "PITCH ATTACK", "A", xp + 39.0f - FW * 0.55f);
+        fader(P_PE_D, "PITCH DECAY", "D", xp + 39.0f + FW * 0.55f);
         screen(Screen::ENV_F, P_FA, "FILTER ENV", {xf + 5.0f, ey + 28.0f, w4 - 10.0f, 50.0f});
         screen(Screen::ENV_A, P_AA, "AMP ENV", {xa + 5.0f, ey + 28.0f, w4 - 10.0f, 50.0f});
         static const char *const N[2][4] = {{"FILTER ATTACK", "FILTER DECAY", "FILTER SUSTAIN", "FILTER RELEASE"}, {"AMP ATTACK", "AMP DECAY", "AMP SUSTAIN", "AMP RELEASE"}}, *const LT4[4] = {"A", "D", "S", "R"};
@@ -1262,10 +1281,10 @@ void Panel::build()
     const float XE = EX - 22.0f;
 
     row(X0, XE, ROWY[2], {
-        {"FILTER", {VAR(P_F_VAR, "FILTER VARIATION"), L(P_F_VAR, "FILTER VARIATION", {"LPF / HPF", "Side Band", "Einser", "Achter", "Sechser", "Formant 2", "Formant 3", "Harmonic"}, 75.0f, 12.3f), K(P_F_TYPE, "FILTER TYPE", "TYPE", false, 56.0f),
-                    SCR(Screen::CURVE, P_F_TYPE, "FILTER TYPE", 124.0f), K(P_CUTOFF, "CUTOFF", "CUTOFF", false, 66.0f, KB), K(P_RESO, "RESONANCE", "RESO", false, 56.0f), K(P_HPF, "HPF CUTOFF", "HPF", false, 55.0f), K(P_F_ENV, "FILTER ENV", "ENV", true, 55.0f),
-                    K(P_F_KEY, "FILTER KEY", "KEY", true, 55.0f), K(P_F_VEL, "FILTER VELOCITY SENS", "VELO", false, 55.0f)}},
-        {"AMP", {K(P_A_VEL, "AMP VELOCITY SENS", "VELO", false, 55.0f), K(P_TONE, "TONE", "TONE", true, 55.0f), K(P_LEVEL, "LEVEL", "LEVEL", false, 55.0f)}},
+        {"FILTER", {L(P_F_VAR, "FILTER VARIATION", {"LPF / HPF", "Side Band", "Einser", "Achter", "Sechser", "Formant 2", "Formant 3", "Harmonic"}, 80.0f, nullptr, 0, 0.0f, 11.6f), K(P_F_TYPE, "FILTER TYPE", "TYPE", false, 68.0f),
+                    SCR(Screen::CURVE, P_F_TYPE, "FILTER TYPE", 122.0f), K(P_CUTOFF, "CUTOFF", "CUTOFF", false, 80.0f, KB), K(P_RESO, "RESONANCE", "RESO", false, 67.0f), K(P_HPF, "HPF CUTOFF", "HPF", false, 67.0f), K(P_F_ENV, "FILTER ENV", "ENV", true, 67.0f),
+                    K(P_F_KEY, "FILTER KEY", "KEY", true, 67.0f), K(P_F_VEL, "FILTER VELOCITY SENS", "VELO", false, 67.0f)}},
+        {"AMP", {K(P_TONE, "TONE", "TONE", true, 67.0f), K(P_LEVEL, "LEVEL", "LEVEL", false, 67.0f)}},
         {"ERROR", {Item{62.0f, [&, this](float x, float y) {
                        button(Btn::CRACKED, "ERROR", "ON", x, y + MID, [this, part] { proc.setValue(part(), P_ERR_ON, proc.value(part(), P_ERR_ON) ? 0 : 1); touch("ERROR", proc.param(part(), P_ERR_ON)); },
                            [this, part] {
@@ -1279,13 +1298,14 @@ void Panel::build()
                                return in < 0.42 && h(sec) < 0.7f ? 0.10f + 0.5f * h((int)(t * 24.0) + 91) * (h((int)(t * 24.0)) < 0.6f ? 1.0f : 0.0f) : 0.0f;
                            }, P(P_ERR_ON), NAME - MID);
                    }},
-                   K(P_ERR_AMT, "ERROR AMOUNT", "AMOUNT", false, 57.0f), K(P_COND, "AGE", "AGE", true, 55.0f)}}});
+                   K(P_ERR_AMT, "ERROR AMOUNT", "AMOUNT", false, 67.0f)}}});
 
     row(X0, XE, ROWY[3], {
-        {"EFFECT", {K(P_FX_TYPE, "EFFECT TYPE", "TYPE"), L(P_FX_TYPE, "EFFECT TYPE", {"Overdrive", "Distortion", "Metal", "Fuzz", "Crusher", "Phaser"}, 70.0f), K(P_FX_TONE, "EFFECT TONE", "TONE"), K(P_FX_DEPTH, "EFFECT DEPTH", "DEPTH")}},
-        {"DELAY / CHORUS", {K(P_DC_TYPE, "DELAY CHORUS TYPE", "TYPE"), L(P_DC_TYPE, "DELAY CHORUS TYPE", {"Delay", "Pan Delay", "Chorus 1", "Chorus 2", "Flanger", "Dly + Cho"}, 68.0f), K(P_DC_TIME, "DELAY CHORUS TIME", "TIME"),
-                            K(P_DC_FB, "DELAY CHORUS FEEDBACK", "FEEDBACK", false, 68.0f), K(P_DC_LEVEL, "DELAY CHORUS LEVEL", "LEVEL"), B(P_TSYNC, "TEMPO SYNC", "SYNC", 46.0f)}},
-        {"REVERB", {K(P_RV_TYPE, "REVERB TYPE", "TYPE"), L(P_RV_TYPE, "REVERB TYPE", {"Ambience", "Room", "Hall 1", "Hall 2", "Plate", "Modulation"}, 74.0f), K(P_RV_PRE, "PRE DELAY", "PRE"), K(P_RV_TIME, "REVERB TIME", "TIME"), K(P_RV_LEVEL, "REVERB LEVEL", "LEVEL")}}});
+        {"EFFECT", {L(P_FX_TYPE, "EFFECT TYPE", {"Overdrive", "Distortion", "Metal", "Fuzz", "Crusher", "Phaser"}, 76.0f), K(P_FX_TONE, "EFFECT TONE", "TONE", false, 67.0f), K(P_FX_DEPTH, "EFFECT DEPTH", "DEPTH", false, 67.0f)}},
+        {"DELAY / CHORUS", {L(P_DC_TYPE, "DELAY CHORUS TYPE", {"Delay", "Pan Delay", "Chorus 1", "Chorus 2", "Flanger", "Dly + Cho"}, 76.0f), K(P_DC_TIME, "DELAY CHORUS TIME", "TIME", false, 67.0f),
+                            K(P_DC_FB, "DELAY CHORUS FEEDBACK", "FEEDBK", false, 67.0f), K(P_DC_LEVEL, "DELAY CHORUS LEVEL", "LEVEL", false, 67.0f), B(P_TSYNC, "TEMPO SYNC", "SYNC", 50.0f)}},
+        {"REVERB", {L(P_RV_TYPE, "REVERB TYPE", {"Ambience", "Room", "Hall 1", "Hall 2", "Plate", "Modulation"}, 82.0f), K(P_RV_TIME, "REVERB TIME", "TIME", false, 67.0f), K(P_RV_LEVEL, "REVERB LEVEL", "LEVEL", false, 67.0f)}},
+        {"ARP", {B(P_ARP_ON, "ARPEGGIO", "ON", 48.0f), L(P_ARP_TYPE, "ARP TYPE", {"1 Oct Up", "1 Oct U/D", "1 Oct Dn", "2 Oct Dn", "2 Oct U/D", "2 Oct Up"}, 76.0f), L(P_ARP_STEP, "ARP STEP", {"1/4", "1/8", "1/16", "1/4 T", "1/8 T", "1/16 T"}, 54.0f)}}});
 
     /* ================ the strip: VOLUME and GLIDE, how it plays, MODEL and PARTS, the display, the patches */
     const float s0 = STRIP + 14.0f, B1 = STRIP + 31.0f, B3 = STRIP + 79.0f;
@@ -1329,19 +1349,19 @@ void Panel::build()
             proc.setGlobal(G_DUAL, 1);
         proc.setGlobal(G_EDIT, lower ? 1 : 0);
     }, [this] { return proc.gvalue(G_EDIT) && proc.gvalue(G_DUAL) ? 1.0f : 0.0f; }, Gp(G_EDIT));
-    button(Btn::PLAIN, "VOICES", "16 VOICE", g2 + 3.0f * gm + 9.0f, B1, [this] { proc.setGlobal(G_VOICES, proc.gvalue(G_VOICES) ? 0 : 1); touch("VOICES", proc.gparam(G_VOICES)); }, [this] { return proc.gvalue(G_VOICES) ? 1.0f : 0.0f; }, Gp(G_VOICES));
+    button(Btn::PLAIN, "VOICES", "VOICES", g2 + 3.0f * gm + 9.0f, B1, [this] { proc.setGlobal(G_VOICES, (proc.gvalue(G_VOICES) + 1) & 3); touch("VOICES", proc.gparam(G_VOICES)); }, [this] { return (float)proc.gvalue(G_VOICES) / 3.0f; }, Gp(G_VOICES));
 
     const float dx = g2 + 3.0f * gm + 52.0f, dw = 408.0f;
     {   /* the display, the voices' lamps under it */
-        const juce::Rectangle<float> r(dx, s0, dw, 84.0f);
+        const juce::Rectangle<float> r(dx, s0 - 4.0f, dw, 82.0f);
         for (int v = 0; v < MAXV; v++) {
             auto *l = add<Led>([this, v] {
-                if (v >= (proc.gvalue(G_VOICES) ? 16 : 8))
+                if (v >= NVOICES[proc.gvalue(G_VOICES) & 3])
                     return 0.0f;
                 const float x = proc.voice[v].load();
                 return x > 0.0f ? 0.25f + 0.75f * juce::jmin(1.0f, x * 1.3f) : 0.0f;
-            }, 4.2f);
-            l->setBounds(juce::Rectangle<float>(18.0f, 18.0f).withCentre({dx + dw * ((float)v + 0.5f) / 16.0f, STRIP + 109.0f}).toNearestInt());
+            }, 3.4f);                              /* (two rows of 32) */
+            l->setBounds(juce::Rectangle<float>(12.0f, 10.0f).withCentre({dx + dw * ((float)(v % 32) + 0.5f) / 32.0f, STRIP + (v < 32 ? 98.0f : 108.0f)}).toNearestInt());
         }
         auto *o = add<Oled>(*this);
         o->setBounds(r.toNearestInt());
@@ -1379,6 +1399,16 @@ void Panel::build()
     nameAt = {g3 + 4.0f * 50.0f + 34.0f, STRIP + 24.0f, 0.0f, 0.0f};
     nameAt.setRight(X1);
     nameAt.setHeight(26.0f);
+}
+
+/* does LFO k move anything? */
+bool Panel::busy(int k) const
+{
+    const int part = proc.editPart(), cm = CM_LFO + k;
+    for (int p : {P_LFO_PITCH, P_LFO_FILT, P_LFO_AMP})
+        if (std::abs(proc.value(part, lfoP(k, p))) > 6)
+            return true;
+    return proc.value(part, lfoP(k, P_LFO_TENV)) || proc.value(part, P_O1_MOD) == cm || proc.value(part, P_O2_MOD) == cm;
 }
 
 std::vector<szoom::Section> Panel::zoomSections() { return sections; }
@@ -1550,7 +1580,7 @@ SystemfehlerEditor::SystemfehlerEditor(SystemfehlerProcessor &p) : AudioProcesso
         welcome::Card::Info wi;
         wi.plugin = "SYSTEMFEHLER";
         wi.title = "SYSTEMFEHLER";
-        wi.glow = sfui::col::cyan;
+        wi.glow = sfui::col::light;
         for (int i = 1; i < NFACTORY && i <= 3; i++)
             wi.signature.add(juce::String(FACTORY[i].name).fromFirstOccurrenceOf("SIGNATURE ", false, false));
         welcomeCard = std::make_unique<welcome::Card>(wi);

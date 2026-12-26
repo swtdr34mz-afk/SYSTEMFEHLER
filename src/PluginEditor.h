@@ -52,6 +52,7 @@ public:
     juce::RangedAudioParameter *cellParam(int i, juce::String &name) const;
     /* has this control anything to do right now? (MODEL switches parts of the panel off: their lights go out) */
     bool useful(int param) const;
+    bool busy(int lfo) const;
     double now() const { return clock; }         /* (seconds; stands still for the snapshots) */
     float fault() const { return faultNow; }     /* how much ERROR is at work, 0..1 */
 
@@ -78,7 +79,7 @@ private:
     swtd::ParamWatch watch;                      /* (MIDI learn, host automation: shown as if turned by hand) */
     double shownAt = -10.0, clock = 0.0;
     float faultNow = 0.0f;
-    int pageNow = PG_PLAY;
+    int pageNow = PG_PLAY, lfoNow = 0;           /* (lfoNow: the LFO its section shows) */
     sfui::Look look;
     std::unique_ptr<sf::Engine> prober;
     std::vector<std::unique_ptr<juce::Component>> comps;

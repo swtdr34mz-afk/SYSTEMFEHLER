@@ -7,7 +7,7 @@
 import bpy, math, sys, os, random
 from mathutils import Vector
 OUT = sys.argv[1]; WHAT = sys.argv[2:] or ["knob", "cap", "slot", "led", "key", "err"]
-CY = (0.020, 0.60, 0.88)                                              # the one light: cyan
+CY = (0.1366, 0.535, 0.00968)                                              # the one light: a dark, poisonous green
 TILT = math.radians(-3)
 PPU = float(os.environ.get("PPU", "0"))
 SAMPLES = int(os.environ.get("SAMPLES", "160"))
@@ -106,6 +106,12 @@ def catcher(s, hole=None):
     o = bpy.context.object; o.is_shadow_catcher = True
     o.data.materials.append(mat("panel", (0.014, 0.014, 0.0145), 0.38)); return o
 
+def deepen(a):
+    """the green a shade darker and more poisonous than the renderer's screen can say: only what is green moves"""
+    import numpy as np
+    t = np.clip((a[..., 1] - np.maximum(a[..., 0], a[..., 2])) / 90.0, 0, 1)
+    for c, k in ((0, 0.42), (1, 0.24), (2, 0.40)): a[..., c] *= 1 - k * t
+
 def render(s, name):
     f = os.path.join(OUT, name + ".png"); s.render.filepath = f; bpy.ops.render.render(write_still=True)
     # upright again (1/cos), and the shadow's last breath fades out before the picture's edge: no box round a part
@@ -115,7 +121,7 @@ def render(s, name):
     a = np.asarray(im).astype(np.float32); h, w = a.shape[:2]; m = 0.10
     ex = np.clip(np.minimum(np.arange(w) + 0.5, w - 0.5 - np.arange(w)) / (m * w), 0, 1); ey = np.clip(np.minimum(np.arange(h) + 0.5, h - 0.5 - np.arange(h)) / (m * h), 0, 1)
     e = ex[None, :] * ey[:, None]; e = e * e * (3 - 2 * e); al = a[..., 3] / 255
-    al = np.where(al < 0.97, np.clip((al - 0.02) / 0.98, 0, 1) * e, al); a[..., 3] = al * 255; a[al <= 0] = 0
+    al = np.where(al < 0.97, np.clip((al - 0.02) / 0.98, 0, 1) * e, al); a[..., 3] = al * 255; a[al <= 0] = 0; deepen(a)
     Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8)).save(f, optimize=True)
 
 def ribbed(s, prof, ribs, mats, seg=None, name="r"):
@@ -142,8 +148,8 @@ def soft(name, col, rough, grain=0.35):
 
 def ring(s, r0, r1, z, lit, power=1.0):
     """the light under a knob: a band of frosted acrylic let into the panel round its foot"""
-    m = mat("ring", (0.055, 0.061, 0.066) if not lit else (0.008, 0.10, 0.13), 0.40, 0.0, 0.5, bump=0.12, bscale=2.0, emit=CY if lit else None, power=0.72 * power)
-    hot = mat("hot", (0.02, 0.2, 0.24), 0.45, emit=(0.10, 0.80, 0.98), power=0.90 * power) if lit else m
+    m = mat("ring", (0.055, 0.061, 0.066) if not lit else (0.02245, 0.0808, 0.00254), 0.40, 0.0, 0.5, bump=0.12, bscale=2.0, emit=CY if lit else None, power=0.72 * power)
+    hot = mat("hot", (0.0438, 0.151, 0.00584), 0.45, emit=(0.1871, 0.623, 0.02788), power=0.90 * power) if lit else m
     lip = mat("lip", (0.006, 0.006, 0.007), 0.5)
     mid = (r0 + r1) / 2
     lathe(s, [(r1 + 1.1, 0.05, 2), (r1 + 0.1, 0.10, 0), (r1 - 0.2, z * 0.85, 0), (mid + 0.5, z, 1), (mid - 0.5, z, 0), (r0 + 0.2, z * 0.85, 0), (r0, 0.2, 2), (r0 - 2.5, 0.1, 2)], [m, hot, lip], 200)
@@ -162,14 +168,18 @@ def knob(name, R, H, ppu, seed, cool, lit):
     s = reset(); s.cycles.seed = seed; catcher(s)
     area = bpy.data.lights.new("strip", "AREA"); area.shape = "RECTANGLE"; area.size = 46; area.size_y = 520; area.energy = 1.5e6; area.color = (1.0, 0.99, 0.97)
     o = bpy.data.objects.new("strip", area); s.collection.objects.link(o); o.location = (-330, 330, 560); o.rotation_euler = (Vector((0, 0, 0)) - Vector(o.location)).to_track_quat("-Z", "Y").to_euler()
-    ring(s, R * 1.13, R * 1.265, 1.3, lit)
+    ring(s, R * 0.90, R * 1.265, 1.3, lit, 0.62)
+    if lit:                                                           # what the ring throws on the grip and the steel round it
+        for a in range(48):
+            q = bpy.data.lights.new("glow", "POINT"); q.energy = 1300; q.shadow_soft_size = 2.0; q.color = (0.1585, 0.6105, 0.0126)
+            g = bpy.data.objects.new("glow", q); s.collection.objects.link(g); t = a * math.pi / 24; g.location = (R * 1.08 * math.cos(t), R * 1.08 * math.sin(t), 4.0)
     k = 1.0 + 0.10 * cool
-    side = mat("side", (0.040 * k, 0.0415 * k, 0.046 * k), 0.34, 1.0, bump=0.05, bscale=2.2, rvar=0.08)
-    face = spun("face", (0.047 * k, 0.049 * k, 0.054 * k), 0.29 + 0.03 * cool)
+    side = mat("side", (0.030 * k, 0.031 * k, 0.034 * k), 0.34, 1.0, bump=0.05, bscale=2.2, rvar=0.08)
+    face = spun("face", (0.030 * k, 0.0315 * k, 0.035 * k), 0.29 + 0.03 * cool)
     edge = spun("edge", (0.46, 0.475, 0.50), 0.17, 2.0, 0.05)
-    d = 0.105 * R
-    prof = [(R * 1.05, 0.3, 0, 0), (R * 1.045, 1.5, 0, 0), (R * 1.03, 2.2, 0, 0), (R * 1.02, 3.0, d, 0), (R * 1.0, H * 0.80, d, 0), (R * 0.995, H * 0.87, d * 0.35, 0), (R * 0.985, H * 0.90, 0, 2),
-            (R * 0.90, H * 0.985, 0, 2), (R * 0.885, H, 0, 2), (R * 0.855, H, 0, 2), (R * 0.84, H - 0.5, 0, 1), (R * 0.60, H - 0.72, 0, 1), (R * 0.30, H - 0.86, 0, 1), (0.02, H - 0.9, 0, 1)]
+    G = R * 0.80; d = 0.105 * G                                      # the grip: slim, the light broad round it
+    prof = [(G * 1.05, 0.3, 0, 0), (G * 1.045, 1.5, 0, 0), (G * 1.03, 2.2, 0, 0), (G * 1.02, 3.0, d, 0), (G * 0.955, H * 0.80, d, 0), (G * 0.945, H * 0.87, d * 0.35, 0), (G * 0.94, H * 0.90, 0, 2),
+            (G * 0.875, H * 0.985, 0, 2), (G * 0.86, H, 0, 2), (G * 0.835, H, 0, 2), (G * 0.82, H - 0.6, 0, 1), (G * 0.60, H - 0.72, 0, 1), (G * 0.30, H - 0.86, 0, 1), (0.02, H - 0.9, 0, 1)]
     o = ribbed(s, prof, 30, [side, face, edge], 600); o.rotation_euler[2] = seed * 1.7
     camera(s, R * 4.4, R * 4.4, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
 
@@ -192,7 +202,7 @@ def fadercap(name, w, h, H, ppu, seed, lit):
     me = bpy.data.meshes.new("c"); me.from_pydata(v, [], f); me.materials.append(body); o = bpy.data.objects.new("c", me); s.collection.objects.link(o)
     me.validate(); me.update(); b = o.modifiers.new("b", "BEVEL"); b.width = 0.75; b.segments = 4; b.limit_method = "ANGLE"; b.angle_limit = math.radians(20)
     for p in me.polygons: p.use_smooth = True
-    rod = mat("rod", (0.24, 0.255, 0.265) if not lit else (0.01, 0.10, 0.13), 0.30, 0.0, 0.6, emit=(0.06, 0.74, 0.97) if lit else None, power=0.92)
+    rod = mat("rod", (0.24, 0.255, 0.265) if not lit else (0.02335, 0.0815, 0.00298), 0.30, 0.0, 0.6, emit=(0.1676, 0.603, 0.01902) if lit else None, power=0.92)
     box(s, w * 0.94, h * 0.12, H - 1.0, H + 0.45, 0.35, rod)
     camera(s, w * 2.6, h * 4.0, w * 0.12, H * math.tan(TILT) - h * 0.45, ppu); render(s, name)
 
@@ -224,10 +234,10 @@ def led(name, on, ppu):
     s = reset()
     bpy.ops.mesh.primitive_plane_add(size=1200); o = bpy.context.object; o.is_shadow_catcher = True; o.data.materials.append(mat("panel", (0.014, 0.014, 0.0145), 0.38))
     hole = mat("hole", (0.006, 0.006, 0.006), 0.5); lathe(s, [(3.9, 0.05, 0), (3.6, 0.12, 0), (0.001, 0.12, 0)], [hole], 64)
-    lens = mat("lens", (0.13, 0.145, 0.15) if not on else (0.02, 0.22, 0.28), 0.12, 0.0, 0.5, trans=0.0 if on else 0.35, emit=(0.012, 0.52, 0.82) if on else None, power=0.95)
+    lens = mat("lens", (0.13, 0.145, 0.15) if not on else (0.0496, 0.175, 0.00608), 0.12, 0.0, 0.5, trans=0.0 if on else 0.35, emit=(0.1243, 0.4962, 0.00756) if on else None, power=0.95)
     lathe(s, [(3.1, 0.1, 0), (3.1, 0.7, 0)] + [(3.1 * math.cos(a * math.pi / 24), 0.7 + 1.7 * math.sin(a * math.pi / 24), 0) for a in range(1, 12)] + [(0.001, 2.4, 0)], [lens], 64)
     if on:
-        lathe(s, [(1.5, 2.2, 0), (1.0, 2.46, 0), (0.001, 2.52, 0)], [mat("core", (1, 1, 1), 0.5, emit=(0.22, 0.86, 1.0), power=1.0)], 48)
+        lathe(s, [(1.5, 2.2, 0), (1.0, 2.46, 0), (0.001, 2.52, 0)], [mat("core", (1, 1, 1), 0.5, emit=(0.244, 0.677, 0.0544), power=1.0)], 48)
     camera(s, 24, 24, 0, 0, ppu); render(s, name)
 
 def rloft(s, w, h, r, prof, mats, name="k", per=12, dish=0.0):
@@ -276,10 +286,10 @@ def key(name, w, h, lit, ppu, tall=3.6, broken=False):
     bez = mat("bezel", (0.020, 0.0205, 0.022), 0.30, 0.0, 0.55, bump=0.05, rvar=0.08)
     W, H = w + 2 * (gap + f), h + 2 * (gap + f)
     rloft(s, W, H, r + gap + f, [(0, -1, 0), (0, 0.55, 0), (0.12, 0.95, 0), (0.40, 1.15, 0), (f - 0.35, 1.15, 0), (f - 0.08, 0.95, 0), (f, 0.6, 0), (f + 0.3, 0.5, 0)], [bez], "bezel")
-    pit = mat("pit", (0.0008, 0.0008, 0.0008), 0.8, 0.0, 0.1) if not lit else mat("pit", (0.0, 0.05, 0.07), 0.6, emit=(0.05, 0.72, 0.96), power=1.25)
+    pit = mat("pit", (0.0008, 0.0008, 0.0008), 0.8, 0.0, 0.1) if not lit else mat("pit", (0.01015, 0.042, 0.00042), 0.6, emit=(0.1617, 0.5935, 0.01676), power=1.25)
     rloft(s, w + 2 * gap + 0.5, h + 2 * gap + 0.5, r + gap, [(0, -1, 0), (0, 0.62, 0), (0.5, 0.64, 0)], [pit], "pit")
-    k = mat("key", (0.041, 0.0425, 0.046) if not lit else (0.02, 0.05, 0.062), 0.40, 0.0, 0.5, bump=0.13, bscale=4.2, rvar=0.10)
-    if lit: lamp(k, w, h, *(((0.10, 0.74, 0.95), (0.004, 0.34, 0.54), (0.0, 0.06, 0.105)) if big else ((0.30, 0.90, 1.0), (0.010, 0.44, 0.66), (0.0, 0.085, 0.14))), 1.10)
+    k = mat("key", (0.041, 0.0425, 0.046) if not lit else (0.01799, 0.0442, 0.004772), 0.40, 0.0, 0.5, bump=0.13, bscale=4.2, rvar=0.10)
+    if lit: lamp(k, w, h, *(((0.1827, 0.605, 0.0277), (0.0801, 0.3254, 0.00412), (0.01522, 0.063, 0.00063)) if big else ((0.28, 0.705, 0.072), (0.1002, 0.3995, 0.00616), (0.0203, 0.084, 0.00084))), 1.10)
     dish = 0.95 if big else 0.62; m = min(w, h) / 2 - 0.12
     prof = [(0.35, -1, 0), (0.12, 0.2, 0), (0.0, tall - 1.15, 0), (0.07, tall - 0.62, 0), (0.26, tall - 0.25, 0), (0.58, tall - 0.05, 0), (0.95, tall, 0)]
     prof += [(0.95 + (m - 0.95) * i / 14, tall, 0) for i in range(1, 15)]
@@ -301,12 +311,12 @@ def key(name, w, h, lit, ppu, tall=3.6, broken=False):
         cut(cap, prism(s, wedge(c, [slit * 0.5] * len(c)), -5, 20), "DIFFERENCE")
         cut(shard, prism(s, c + far, -5, 20), "INTERSECT"); cut(shard, prism(s, wedge(c, [slit * 0.7] * len(c)), -5, 20), "DIFFERENCE")
         shard.location = (0.12, 0.10, -0.55); shard.rotation_euler = (math.radians(-1.3), math.radians(1.5), math.radians(-0.5))
-        if lit: rloft(s, w - 3, h - 3, 2, [(0, 0.7, 0), (0, 1.2, 0), (0.5, 1.25, 0)], [mat("bulb", (0, 0.1, 0.1), 0.5, emit=(0.80, 1.0, 1.0), power=6.0)], "bulb")
+        if lit: rloft(s, w - 3, h - 3, 2, [(0, 0.7, 0), (0, 1.2, 0), (0.5, 1.25, 0)], [mat("bulb", (0.0145, 0.06, 0.0006), 0.5, emit=(0.80, 1.0, 1.0), power=6.0)], "bulb")
     camera(s, w + 40, h + 40, 0, 0, ppu); render(s, name)
 
 if "knob" in WHAT:
     for i in range(int(os.environ.get("VARIANTS", "4"))):
-        for l in (0, 1): knob(f"knob{i}_{l}", 20.5, 16.5, PPU or 5, 11 + i, (0.0, 0.9, 0.45, -0.4)[i], bool(l))
+        for l in (0, 1): knob(f"knob{i}_{l}", 20.5, 25.0, PPU or 5, 11 + i, (0.0, 0.9, 0.45, -0.4)[i], bool(l))
 if "cap" in WHAT:
     for i in range(2):
         for l in (0, 1): fadercap(f"cap{i}_{l}", 31.0, 17.0, 11.0, PPU or 6, 41 + i, bool(l))

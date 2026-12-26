@@ -2,12 +2,12 @@
  * Copyright (C) 2026 swtdr34mz (SYSTEMFEHLER) */
 /* SYSTEMFEHLER's engine: a voice laid out like a SYSTEM-8's.
  *
- *   voices     8 or 16; with DUAL two parts (LAYER or SPLIT), half the voices each
+ *   voices     8, 16, 32 or 64; with DUAL two parts (LAYER or SPLIT), half the voices each
  *   OSC 1, 2   Osc.h: four variations of six waves, COLOR and what moves it; CROSS MOD (OSC 2 bends OSC 1), RING
  *              (OSC 2 times OSC 1), SYNC (OSC 2 to OSC 1); OSC 3 / SUB OSC, noise
  *   FILTER     HPF, then Filter.h's eight variations, ADSR, KEY, VELOCITY
  *   AMP        ADSR, TONE (a tilt), LEVEL; PITCH has its own A and D
- *   LFO        one for the part, or one a voice with KEY TRIG; into the audio range; TRIG ENV starts the envelopes over
+ *   LFO 1-4    each one for the part, or one a voice with KEY TRIG; into the audio range; TRIG ENV starts the envelopes over
  *   MODEL      ACHTER: the elder with two VCOs (its waves, its filter, the filter's envelope on the pitch);
  *              SECHSER: the elder with one DCO (pulse, saw and sub in the mixer, a chorus to go with it)
  *   CONDITION  how far the voices have drifted apart with age
@@ -27,9 +27,9 @@
 
 namespace sf
 {
-constexpr int MAXV = 16, CH = 16, NKEYS = 64, NPART = 2, NSCOPE = 1024;
-enum { SM_G1, SM_G2, SM_G3, SM_GN, SM_CUT, SM_ENV, SM_AMP, SM_PGM, SM_PAN, SM_I1, SM_I2, SM_I3, SM_C1, SM_C2, SM_C3, SM_XM, SM_K, SM_HP, SM_LP, SM_LF, SM_LA,
-       SM_PE, SM_TL, SM_TH, SM_ERC, NSM };
+constexpr int MAXV = 64, MAXUNI = 16, CH = 16, NKEYS = 64, NPART = 2, NSCOPE = 1024;
+enum { SM_G1, SM_G2, SM_G3, SM_GN, SM_CUT, SM_ENV, SM_AMP, SM_PGM, SM_PAN, SM_I1, SM_I2, SM_I3, SM_C1, SM_C2, SM_C3, SM_XM, SM_K, SM_HP, 
+       SM_PE, SM_TL, SM_TH, SM_ERC, SM_LP, SM_LF = SM_LP + NLFO, SM_LA = SM_LF + NLFO, NSM = SM_LA + NLFO };
 
 class Engine
 {
@@ -66,7 +66,7 @@ public:
     int voicePart(int v) const { return V[v].part; }
     int voiceNote(int v) const { return V[v].key >= 0 ? V[v].note : -1; }
     float meter() const { return meterLvl; }
-    float lfoLight(int part) const { return parts[part & 1].light; }   /* the RATE lamp */
+    float lfoLight(int part, int k = 0) const { return parts[part & 1].lfo[k & 3].light; }   /* the RATE lamp */
     float errLevel() const { return errLvl; }    /* how much is going wrong this moment, 0..1 */
     const float *scope(int &w) const { w = scopeW; return scopeB; }
     bool idle() const { return quiet > (int)(sr / (float)CH); }
@@ -79,6 +79,10 @@ private:
     };
     enum { ES_IDLE, ES_ATT, ES_DEC, ES_REL };
     enum { ER_NONE, ER_GHOST, ER_SAG, ER_SKIP, ER_CRUNCH, ER_TRIP, NERR };
+    struct Lfo {                                 /* its place, DUAL's second, its value rounded, how far it has faded in */
+        float ph = 0.0f, ph2 = 0.0f, s = 0.0f, fade = 1.0f, light = 0.0f;
+        uint32_t cyc = 0;
+    };
     struct Voice {
         int part = 0, note = -1, key = -1, slot = 0, ch = 0, idx = 0;
         long starts = 0;
@@ -94,8 +98,8 @@ private:
         HalfBand os1, os2;
         float sm[NSM] = {};
         float vt[6] = {};                        /* the voice's own tuning (two), cutoff, envelope times, width, noise */
-        float dr1 = 0, dr2 = 0, dt1 = 0, dt2 = 0, lph = 0, lph2 = 0, lfs = 0, lfade = 1;
-        uint32_t lcyc = 0;
+        float dr1 = 0, dr2 = 0, dt1 = 0, dt2 = 0;
+        Lfo lfo[NLFO];
         int drn = 0;
         uint32_t seed = 1, age = 0, ev = 0;
         float fade = 1.0f, amp = 0.0f, dk = 1.0f, aes = 0.0f;
@@ -113,8 +117,7 @@ private:
         int n = 0, mono = -1;
         uint8_t cnt[128] = {};                   /* how many keys hold a note down (CHORD MEMORY: several may) */
         int8_t chord[128][8];                    /* the notes a key started */
-        float lph = 0.0f, lph2 = 0.0f, light = 0.0f;   /* (the LFO the voices share) */
-        uint32_t lcyc = 0;
+        Lfo lfo[NLFO];                           /* (the ones the voices share) */
         /* the arpeggiator: its keys, its place, what sounds */
         int step = 0, snd = -1;
         long idx = -1;
@@ -171,8 +174,8 @@ private:
     void partOff(int part);
     void arp(int part);
     void errorChunk(Voice &v, float dt);
-    float lfoStep(const int16_t *Q, float &ph, float &ph2, uint32_t &cyc, float inc, uint32_t salt, bool &wrap) const;
-    float lfoRate(int part) const;
+    float lfoStep(int var, int wave, float &ph, float &ph2, uint32_t &cyc, float inc, uint32_t salt, bool &wrap) const;
+    float lfoRate(int part, int k) const;
     void voiceChunk(Voice &v, float *Lo, float *Ro);
     void chunk();
 };

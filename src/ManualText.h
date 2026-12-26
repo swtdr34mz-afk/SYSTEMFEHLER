@@ -16,7 +16,7 @@ static const swtd::ManLine kManual[] = {
     { 'S', "OSC 3 / Sub", "" },
     { 'P', "A sine or a triangle under the other two. It can move their COLOR as well: MOD on OSC 3.", "" },
     { 'S', "LFO", "" },
-    { 'R', "VARIATION", "1 plain, 2 with a second LFO bending its speed, 3 a pulse that rings." },
+    { 'R', "1 2 3 4", "Four of them, all at once. The lit button is the one you see. TYPE: plain, bent by a second one, or a pulse that rings." },
     { 'R', "KEY TRIG, TRIG ENV", "Every key its own LFO. Every cycle a new strike." },
     { 'S', "Filter", "" },
     { 'R', "1 LPF / HPF", "Clean, 12 to 24 dB." },

@@ -9,6 +9,7 @@ namespace sf
 {
 const float DIV[NDIV] = {4, 2, 1, 0.75f, 0.5f, 0.375f, 1 / 3.0f, 0.25f, 0.1875f, 1 / 6.0f, 0.125f, 1 / 12.0f, 1 / 16.0f, 1 / 24.0f, 1 / 32.0f};
 const char *const DIV_N[NDIV] = {"4 bars", "2 bars", "1 bar", "1/2 dot", "1/2", "1/4 dot", "1/2 tri", "1/4", "1/8 dot", "1/4 tri", "1/8", "1/8 tri", "1/16", "1/16 tri", "1/32"};
+const int NVOICES[4] = {8, 16, 32, 64};
 const float ARP_DIV[6] = {0.25f, 0.125f, 0.0625f, 1 / 6.0f, 1 / 12.0f, 1 / 24.0f};
 namespace
 {
@@ -24,7 +25,7 @@ const char *const W3_N[] = {"FM 1:1", "FM 1:1.5", "FM 1:2", "FM 1:3.5", "FM 1:15
 const char *const W4_N[] = {"FM Type A", "FM Type B", "FM Type C", "FM Type D", "FM Type E", "FM Type F"};
 const char *const WA_N[] = {"Saw", "Pulse", "Triangle", "Sine", "Square", "Noise"};
 const char *const OCT_N[] = {"64'", "32'", "16'", "8'", "4'", "2'"};
-const char *const CMOD_N[] = {"Manual", "LFO", "Pitch Env", "Filter Env", "Amp Env", "Osc 3"};
+const char *const CMOD_N[] = {"Manual", "Pitch Env", "Filter Env", "Amp Env", "Osc 3", "LFO 1", "LFO 2", "LFO 3", "LFO 4"};
 const char *const SUB_N[] = {"Sine -2", "Sine -1", "Sine", "Triangle", "Triangle -1", "Triangle -2"};
 const char *const NOISE_N[] = {"Pink", "White"};
 const char *const FVAR_N[] = {"LPF / HPF", "Side Band", "Einser", "Achter", "Sechser", "Formant 2", "Formant 3", "Harmonic"};
@@ -42,7 +43,7 @@ const char *const VMODE_N[] = {"Poly", "Mono", "Unison"};
 const char *const ARP_N[] = {"1 Oct Up", "1 Oct U+D", "1 Oct Down", "2 Oct Down", "2 Oct U+D", "2 Oct Up"};
 const char *const STEP_N[] = {"1/4", "1/8", "1/16", "1/4 T", "1/8 T", "1/16 T"};
 const char *const GAIN_N[] = {"x1", "x2", "x3", "x4"};
-const char *const VOICES_N[] = {"8", "16"};
+const char *const VOICES_N[] = {"8", "16", "32", "64"};
 const char *const TYPE_N[] = {"Layer", "Split"};
 const char *const EDIT_N[] = {"Upper", "Lower"};
 const char *const QUAL_N[] = {"Eco", "High"};
@@ -51,20 +52,47 @@ const char *const QUAL_N[] = {"Eco", "High"};
 /* the ids never change (saved projects); the defaults are Init Patch */
 const ParamDef PARAMS[NPARAM] = {
     {"model", "Model", 0, 2, MD_SYSTEM, K_CHOICE, MODEL_N},
-    {"lfo_var", "LFO Variation", 0, 2, 0, K_CHOICE, LVAR_N},
-    {"lfo_wave", "LFO Wave", 0, 5, LW_SIN, K_CHOICE, LWAVE_N},
-    {"lfo_rate", "LFO Rate", 0, 1023, 540, K_KNOB, nullptr},
-    {"lfo_fade", "LFO Fade Time", 0, 1023, 0, K_KNOB, nullptr},
-    {"lfo_pitch", "LFO Pitch", -512, 511, 0, K_BI, nullptr},
-    {"lfo_filt", "LFO Filter", -512, 511, 0, K_BI, nullptr},
-    {"lfo_amp", "LFO Amp", -512, 511, 0, K_BI, nullptr},
-    {"lfo_ktrig", "LFO Key Trig", 0, 1, 0, K_ONOFF, nullptr},
-    {"lfo_tenv", "LFO Trig Env", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo_var", "LFO 1 Variation", 0, 2, 0, K_CHOICE, LVAR_N},
+    {"lfo_wave", "LFO 1 Wave", 0, 5, LW_SIN, K_CHOICE, LWAVE_N},
+    {"lfo_rate", "LFO 1 Rate", 0, 1023, 540, K_KNOB, nullptr},
+    {"lfo_fade", "LFO 1 Fade Time", 0, 1023, 0, K_KNOB, nullptr},
+    {"lfo_pitch", "LFO 1 Pitch", -512, 511, 0, K_BI, nullptr},
+    {"lfo_filt", "LFO 1 Filter", -512, 511, 0, K_BI, nullptr},
+    {"lfo_amp", "LFO 1 Amp", -512, 511, 0, K_BI, nullptr},
+    {"lfo_ktrig", "LFO 1 Key Trig", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo_tenv", "LFO 1 Trig Env", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo2_var", "LFO 2 Variation", 0, 2, 0, K_CHOICE, LVAR_N},
+    {"lfo2_wave", "LFO 2 Wave", 0, 5, LW_SIN, K_CHOICE, LWAVE_N},
+    {"lfo2_rate", "LFO 2 Rate", 0, 1023, 400, K_KNOB, nullptr},
+    {"lfo2_fade", "LFO 2 Fade Time", 0, 1023, 0, K_KNOB, nullptr},
+    {"lfo2_pitch", "LFO 2 Pitch", -512, 511, 0, K_BI, nullptr},
+    {"lfo2_filt", "LFO 2 Filter", -512, 511, 0, K_BI, nullptr},
+    {"lfo2_amp", "LFO 2 Amp", -512, 511, 0, K_BI, nullptr},
+    {"lfo2_ktrig", "LFO 2 Key Trig", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo2_tenv", "LFO 2 Trig Env", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo3_var", "LFO 3 Variation", 0, 2, 0, K_CHOICE, LVAR_N},
+    {"lfo3_wave", "LFO 3 Wave", 0, 5, LW_SIN, K_CHOICE, LWAVE_N},
+    {"lfo3_rate", "LFO 3 Rate", 0, 1023, 300, K_KNOB, nullptr},
+    {"lfo3_fade", "LFO 3 Fade Time", 0, 1023, 0, K_KNOB, nullptr},
+    {"lfo3_pitch", "LFO 3 Pitch", -512, 511, 0, K_BI, nullptr},
+    {"lfo3_filt", "LFO 3 Filter", -512, 511, 0, K_BI, nullptr},
+    {"lfo3_amp", "LFO 3 Amp", -512, 511, 0, K_BI, nullptr},
+    {"lfo3_ktrig", "LFO 3 Key Trig", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo3_tenv", "LFO 3 Trig Env", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo4_var", "LFO 4 Variation", 0, 2, 0, K_CHOICE, LVAR_N},
+    {"lfo4_wave", "LFO 4 Wave", 0, 5, LW_SIN, K_CHOICE, LWAVE_N},
+    {"lfo4_rate", "LFO 4 Rate", 0, 1023, 200, K_KNOB, nullptr},
+    {"lfo4_fade", "LFO 4 Fade Time", 0, 1023, 0, K_KNOB, nullptr},
+    {"lfo4_pitch", "LFO 4 Pitch", -512, 511, 0, K_BI, nullptr},
+    {"lfo4_filt", "LFO 4 Filter", -512, 511, 0, K_BI, nullptr},
+    {"lfo4_amp", "LFO 4 Amp", -512, 511, 0, K_BI, nullptr},
+    {"lfo4_ktrig", "LFO 4 Key Trig", 0, 1, 0, K_ONOFF, nullptr},
+    {"lfo4_tenv", "LFO 4 Trig Env", 0, 1, 0, K_ONOFF, nullptr},
     {"o1_var", "Osc 1 Variation", 0, 3, 0, K_CHOICE, OVAR_N},
     {"o1_wave", "Osc 1 Wave", 0, 5, W_SAW, K_CHOICE, WAVE_N},
     {"o1_oct", "Osc 1 Octave", 0, 5, 3, K_CHOICE, OCT_N},
     {"o1_color", "Osc 1 Color", 0, 1023, 0, K_KNOB, nullptr},
-    {"o1_mod", "Osc 1 Color Mod", 0, 5, CM_MAN, K_CHOICE, CMOD_N},
+    {"o1_mod", "Osc 1 Color Mod", 0, 8, CM_MAN, K_CHOICE, CMOD_N},
     {"o1_coarse", "Osc 1 Coarse Tune", -11, 11, 0, K_SIGNED, nullptr},
     {"o1_fine", "Osc 1 Fine Tune", -512, 511, 0, K_BI, nullptr},
     {"o1_xmod", "Osc 1 Cross Mod", 0, 1023, 0, K_KNOB, nullptr},
@@ -72,7 +100,7 @@ const ParamDef PARAMS[NPARAM] = {
     {"o2_wave", "Osc 2 Wave", 0, 5, W_SAW, K_CHOICE, WAVE_N},
     {"o2_oct", "Osc 2 Octave", 0, 5, 3, K_CHOICE, OCT_N},
     {"o2_color", "Osc 2 Color", 0, 1023, 0, K_KNOB, nullptr},
-    {"o2_mod", "Osc 2 Color Mod", 0, 5, CM_MAN, K_CHOICE, CMOD_N},
+    {"o2_mod", "Osc 2 Color Mod", 0, 8, CM_MAN, K_CHOICE, CMOD_N},
     {"o2_coarse", "Osc 2 Coarse Tune", -11, 11, 0, K_SIGNED, nullptr},
     {"o2_fine", "Osc 2 Fine Tune", -512, 511, 0, K_BI, nullptr},
     {"o2_ring", "Osc 2 Ring", 0, 1, 0, K_ONOFF, nullptr},
@@ -149,7 +177,7 @@ const ParamDef PARAMS[NPARAM] = {
 };
 
 const ParamDef GLOBALS[NGLOBAL] = {
-    {"voices", "Voices", 0, 1, 0, K_CHOICE, VOICES_N},
+    {"voices", "Voices", 0, 3, 1, K_CHOICE, VOICES_N},
     {"dual", "Dual", 0, 1, 0, K_ONOFF, nullptr},
     {"type", "Dual Type", 0, 1, 0, K_CHOICE, TYPE_N},
     {"split", "Split Point", 24, 96, 60, K_NOTE, nullptr},
@@ -227,13 +255,13 @@ void patchText(const int16_t *p, int i, char *out, int n)
             t = p[P_MODEL] == MD_ACHTER ? WA_N[v] : var == OV_1 ? W1_N[v] : var == OV_2 ? W2_N[v] : var == OV_FM2 ? W3_N[v] : W4_N[v];
         break;
     }
-    case P_LFO_WAVE: t = p[P_LFO_VAR] == LV_RESO ? LRES_N[v] : LWAVE_N[v]; break;
+    case P_LFO_WAVE: case P_L2_WAVE: case P_L3_WAVE: case P_L4_WAVE: t = p[i - P_LFO_WAVE + P_LFO_VAR] == LV_RESO ? LRES_N[v] : LWAVE_N[v]; break;
     case P_F_TYPE: {
         const int f = p[P_MODEL] != MD_SYSTEM ? FV_ACHTER : p[P_F_VAR];
         t = f == FV_LPHP ? FT1_N[v] : f == FV_SBF ? FT2_N[v] : f == FV_FMT2 ? FT6_N[v] : f == FV_FMT3 ? FT7_N[v] : f == FV_HARM ? OCT_N[v] : FT3_N[v];
         break;
     }
-    case P_LFO_RATE:
+    case P_LFO_RATE: case P_L2_RATE: case P_L3_RATE: case P_L4_RATE:
         if (p[P_TSYNC])
             t = DIV_N[divOf(unit(v))];
         break;

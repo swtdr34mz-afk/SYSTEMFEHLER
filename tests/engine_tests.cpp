@@ -263,6 +263,15 @@ int main()
                 CHECK(hi > 1.25f * lo, "LFO var %d wave %d does not move (%.4f..%.4f)", v + 1, w + 1, lo, hi);
             }
         CHECK(diff(sound({}), sound({{P_LFO_PITCH, 300}, {P_LFO_RATE, 700}})) > 0.1, "no vibrato");
+        for (int k = 0; k < NLFO; k++) {         /* each of the four on its own: pitch, filter, amp, COLOR, TRIG ENV; and all beside each other */
+            const int rate = lfoP(k, P_LFO_RATE);
+            CHECK(diff(sound({}), sound({{lfoP(k, P_LFO_PITCH), 300}, {rate, 700}})) > 0.1, "LFO %d: no vibrato", k + 1);
+            CHECK(diff(sound({{P_CUTOFF, 500}}), sound({{P_CUTOFF, 500}, {lfoP(k, P_LFO_FILT), 300}, {rate, 700}})) > 0.03, "LFO %d: no wah", k + 1);
+            CHECK(diff(sound({}), sound({{lfoP(k, P_LFO_AMP), 400}, {rate, 700}})) > 0.03, "LFO %d: no tremolo", k + 1);
+            CHECK(diff(sound({{P_O1_WAVE, W_SQR}, {P_O1_COLOR, 900}}), sound({{P_O1_WAVE, W_SQR}, {P_O1_COLOR, 900}, {P_O1_MOD, CM_LFO + k}, {rate, 700}})) > 0.03, "LFO %d does not reach COLOR", k + 1);
+            CHECK(diff(sound({{P_AS, 0}, {P_AD, 300}}), sound({{P_AS, 0}, {P_AD, 300}, {lfoP(k, P_LFO_TENV), 1}, {rate, 700}})) > 0.03, "LFO %d: no TRIG ENV", k + 1);
+        }
+        CHECK(diff(sound({{P_LFO_PITCH, 300}, {P_LFO_RATE, 700}}), sound({{P_LFO_PITCH, 300}, {P_LFO_RATE, 700}, {P_L3_AMP, 511}, {P_L3_RATE, 500}})) > 0.03, "LFO 3 is lost beside LFO 1");
         CHECK(diff(sound({{P_CUTOFF, 500}}), sound({{P_CUTOFF, 500}, {P_LFO_FILT, 300}, {P_LFO_RATE, 700}})) > 0.03, "no wah");
         Run t;
         for (auto &k : KV{{P_LFO_TENV, 1}, {P_LFO_RATE, 560}, {P_AS, 0}, {P_AD, 300}}) t.e->setParam(0, k.first, k.second);
@@ -289,6 +298,7 @@ int main()
     }
     { /* the keys: poly to 8 and 16, mono, unison, portamento, legato, chord memory, hold, octave, velocity off */
         Run r;
+        r.e->setGlobal(G_VOICES, 0);
         for (int i = 0; i < 10; i++) r.e->noteOn(48 + i * 3, 0.9f);
         r.go(0.2f);
         CHECK(r.e->voicesSounding() == 8, "8 voices: %d", r.e->voicesSounding());
@@ -296,6 +306,18 @@ int main()
         for (int i = 0; i < 18; i++) r.e->noteOn(40 + i * 2, 0.9f);
         r.go(0.2f);
         CHECK(r.e->voicesSounding() == 16, "16 voices: %d", r.e->voicesSounding());
+        for (int k = 2; k < 4; k++) {            /* 32 and 64, all at once, and quiet again after; loud as they are, the output holds */
+            r.e->setGlobal(G_VOICES, k);
+            r.go(1.0f);
+            for (int i = 0; i < 70; i++) r.e->noteOn(24 + i, 0.9f);
+            r.go(0.3f);
+            CHECK(r.e->voicesSounding() == (k == 2 ? 32 : 64), "%d voices: %d", k == 2 ? 32 : 64, r.e->voicesSounding());
+            float top = 0; for (float x : r.L) top = std::max(top, std::fabs(x));
+            CHECK(top > 0.05f && top < 0.75f, "%d voices: peak %.3f", k == 2 ? 32 : 64, top);
+            for (int i = 0; i < 70; i++) r.e->noteOff(24 + i);
+            r.go(2.0f);
+            CHECK(r.e->voicesSounding() == 0, "%d voices hang", k == 2 ? 32 : 64);
+        }
         Run m;
         m.e->setParam(0, P_VMODE, VM_MONO);
         m.e->setParam(0, P_COND, -512);
@@ -316,7 +338,11 @@ int main()
         u.e->setParam(0, P_VMODE, VM_UNISON);
         u.e->noteOn(57, 1);
         u.go(0.2f);
-        CHECK(u.e->voicesSounding() == 8, "UNISON: %d", u.e->voicesSounding());
+        CHECK(u.e->voicesSounding() == 16, "UNISON: %d", u.e->voicesSounding());
+        u.e->setGlobal(G_VOICES, 3);
+        u.e->noteOn(57, 1);
+        u.go(0.2f);
+        CHECK(u.e->voicesSounding() == 16, "UNISON of 64: %d", u.e->voicesSounding());
         Run c;
         c.e->setParam(0, P_CHORD, 1);
         c.e->noteOn(48, 1);

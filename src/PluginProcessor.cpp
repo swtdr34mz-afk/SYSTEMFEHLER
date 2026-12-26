@@ -431,7 +431,8 @@ void SystemfehlerProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce:
     meter.store(engine.meter());
     error.store(engine.errLevel());
     for (int p = 0; p < 2; p++)
-        lfo[p].store(engine.lfoLight(p));
+        for (int k = 0; k < NLFO; k++)
+            lfo[p][k].store(engine.lfoLight(p, k));
     for (int v = 0; v < MAXV; v++) {
         voice[v].store(engine.voiceLevel(v));
         voicePart[v].store(engine.voicePart(v));

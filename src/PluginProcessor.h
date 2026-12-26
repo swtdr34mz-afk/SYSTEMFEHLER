@@ -64,7 +64,7 @@ public:
 
     /* what the engine shows */
     std::atomic<float> meter{0.0f}, error{0.0f}, hostBpm{0.0f};   /* (hostBpm 0: no host tempo, TEMPO counts) */
-    std::atomic<float> lfo[2] = {}, voice[sf::MAXV] = {};   /* the RATE lamps, the voices' lamps */
+    std::atomic<float> lfo[2][sf::NLFO] = {}, voice[sf::MAXV] = {};   /* the RATE lamps, the voices' lamps */
     std::atomic<int> voicePart[sf::MAXV] = {};
     std::atomic<float> scope[sf::NSCOPE] = {};   /* (the last of the sound, for the display) */
     std::atomic<int> scopeW{0};

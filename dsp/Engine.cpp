@@ -60,8 +60,8 @@ const float *blepTables()
 
 namespace
 {
-const float U_DET[MAXV] = {0.0f, -1.0f, 1.0f, -0.5f, 0.5f, -0.75f, 0.75f, -0.25f, 0.25f, -0.9f, 0.9f, -0.62f, 0.62f, -0.12f, 0.12f, -0.38f};
-const float SPREAD[MAXV] = {-1.0f, 1.0f, -0.5f, 0.5f, -0.75f, 0.75f, -0.25f, 0.25f, 0.9f, -0.9f, 0.6f, -0.6f, 0.4f, -0.4f, 0.12f, -0.12f};
+const float U_DET[MAXUNI] = {0.0f, -1.0f, 1.0f, -0.5f, 0.5f, -0.75f, 0.75f, -0.25f, 0.25f, -0.9f, 0.9f, -0.62f, 0.62f, -0.12f, 0.12f, -0.38f};
+const float SPREAD[16] = {-1.0f, 1.0f, -0.5f, 0.5f, -0.75f, 0.75f, -0.25f, 0.25f, 0.9f, -0.9f, 0.6f, -0.6f, 0.4f, -0.4f, 0.12f, -0.12f};
 constexpr float VOICE_GAIN = 0.20f;              /* (four-note chords well under the limiter) */
 /* The envelopes' sliders (0..100 % -> seconds), straight in log time between the points. The ends are as measured in
  * print on the original: attack to about 5 s, decay about 15 s, release about 25 s; the middle is an estimate */
@@ -170,7 +170,7 @@ void Engine::setGlobal(int g, int v)
 
 void Engine::pool(int part, int &first, int &count) const
 {
-    const int n = G[G_VOICES] ? 16 : 8;
+    const int n = NVOICES[G[G_VOICES] & 3];
     if (!G[G_DUAL]) {
         first = 0;
         count = part == 0 ? n : 0;
@@ -333,7 +333,7 @@ void Engine::playKey(int part, int note, float vel)
     parts[part].mono = note;
     int f, c;
     pool(part, f, c);
-    const int n = Q[P_VMODE] == VM_MONO ? std::min(1, c) : c;
+    const int n = Q[P_VMODE] == VM_MONO ? std::min(1, c) : std::min(c, MAXUNI);   /* (sixteen on one key are plenty) */
     for (int k = 0; k < n; k++) {
         Voice &v = V[f + k];
         v.part = part;
@@ -467,10 +467,12 @@ void Engine::startVoice(Voice &v, int key, int note, float vel, bool retrig, boo
     }
     if (retrig || v.ae.st == ES_IDLE || v.ae.st == ES_REL) {
         v.pe.st = v.fe.st = v.ae.st = ES_ATT;    /* (from where they are: an analog envelope restarts from its level) */
-        v.lfade = Q[P_LFO_FADE] > 4 ? 0.0f : 1.0f;
-        if (Q[P_LFO_KTRIG]) {
-            v.lph = v.lph2 = 0.0f;
-            v.lcyc = 0;
+        for (int k = 0; k < NLFO; k++) {
+            v.lfo[k].fade = Q[lfoP(k, P_LFO_FADE)] > 4 ? 0.0f : 1.0f;
+            if (Q[lfoP(k, P_LFO_KTRIG)]) {
+                v.lfo[k].ph = v.lfo[k].ph2 = 0.0f;
+                v.lfo[k].cyc = 0;
+            }
         }
         /* (a lucky note: how the slider falls once a note, by CONDITION) */
         v.peN = rndF(v.seed);
@@ -537,7 +539,9 @@ void Engine::panic()
         v.key = -1;
         v.gate = false;
         v.pe = v.fe = v.ae = Env();
-        v.hp[0] = v.hp[1] = v.tl = v.last2 = v.lfs = 0.0f;
+        v.hp[0] = v.hp[1] = v.tl = v.last2 = 0.0f;
+        for (auto &l : v.lfo)
+            l.s = 0.0f;
         v.os1 = HalfBand();
         v.os2 = HalfBand();
         v.o1.clear();
@@ -650,17 +654,17 @@ void Engine::arp(int part)
 }
 
 /* ----------------------------------------------------------------- the LFO --- */
-float Engine::lfoRate(int part) const
+float Engine::lfoRate(int part, int k) const
 {
     const int16_t *Q = Q_[part];
-    const float r = E(part, P_LFO_RATE);
+    const float r = E(part, lfoP(k, P_LFO_RATE));
     return Q[P_TSYNC] ? bpm / (240.0f * DIV[divOf(r)]) : lfoHz(r);
 }
 
 /* a step on (inc cycles): the value -1..1. salt: whose random numbers */
-float Engine::lfoStep(const int16_t *Q, float &ph, float &ph2, uint32_t &cyc, float inc, uint32_t salt, bool &wrap) const
+float Engine::lfoStep(int var, int w, float &ph, float &ph2, uint32_t &cyc, float inc, uint32_t salt, bool &wrap) const
 {
-    if (Q[P_LFO_VAR] == LV_DUAL) {               /* a second sine, five octaves lower, bends the first one's speed */
+    if (var == LV_DUAL) {               /* a second sine, five octaves lower, bends the first one's speed */
         ph2 += inc * (1.0f / 32.0f);
         ph2 -= ffloor(ph2);
         inc *= fexp2(1.7f * sinTurn(ph2));
@@ -671,8 +675,7 @@ float Engine::lfoStep(const int16_t *Q, float &ph, float &ph2, uint32_t &cyc, fl
         ph -= ffloor(ph);
         cyc++;
     }
-    const int w = Q[P_LFO_WAVE];
-    if (Q[P_LFO_VAR] == LV_RESO) {               /* a pulse that rings: a sine dying away within the cycle */
+    if (var == LV_RESO) {               /* a pulse that rings: a sine dying away within the cycle */
         static const float N[6] = {2, 3, 5, 8, 12, 20};
         return sinTurn(ph * N[w]) * (1.0f - ph) * (1.15f - 0.35f * ph);
     }
@@ -767,8 +770,8 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
         int f, c;
         pool(part, f, c);
         const float u = E(part, P_UNIDET);
-        det = U_DET[v.slot % MAXV] * 60.0f * u * (0.25f + 0.75f * u);
-        lvl = 1.8f / std::sqrt((float)std::max(c, 1));
+        det = U_DET[v.slot % MAXUNI] * 60.0f * u * (0.25f + 0.75f * u);
+        lvl = 1.8f / std::sqrt((float)std::clamp(c, 1, MAXUNI));
     }
     const float bs = E(part, P_BS_PITCH), bendS = bendV * bs * (float)Q[P_BEND_RNG] * (float)(Q[P_BEND_GAIN] + 1) + v.mbend * 48.0f;
     const float base = v.p + easeG[G_TUNE] * 0.01f + bendS + v.erp;
@@ -779,7 +782,7 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
     static const int8_t SUBO[6] = {-2, -1, 0, 0, -1, -2};
     const int w3 = Q[P_O3_WAVE];
     const float n3 = model == MD_SECHSER ? n1 - 12.0f : base + 12.0f * (float)(SUBO[w3] + Q[P_O1_OCT] - 3) + 0.01f * (ease[part][P_O3_TUNE] + c1);
-    int os = G[G_QUALITY] ? 4 : 2;
+    int os = G[G_QUALITY] && G[G_VOICES] < 3 ? 4 : 2;   /* (64 voices: twice is what a computer carries) */
     if (sr > 80000.0f)
         os /= 2;
     if (sr > 160000.0f)
@@ -839,7 +842,7 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
     tgt[SM_AMP] = vAmp * v.era;
     const float L0 = E(part, P_LEVEL);
     tgt[SM_PGM] = VOICE_GAIN * lvl * 1.45f * L0 * (0.35f + 0.65f * L0);
-    tgt[SM_PAN] = std::clamp(SPREAD[v.idx] * easeG[G_SPREAD] * (0.85f / 127.0f), -1.0f, 1.0f);
+    tgt[SM_PAN] = std::clamp(SPREAD[v.idx & 15] * easeG[G_SPREAD] * (0.85f / 127.0f), -1.0f, 1.0f);
     tgt[SM_I1] = std::min(hzOf(n1) * isr, 0.45f);
     tgt[SM_I2] = std::min(hzOf(n2) * isr, 0.45f);
     tgt[SM_I3] = std::min(hzOf(n3) * isr, 0.45f);
@@ -851,11 +854,13 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
     tgt[SM_K] = LK.kmax * (1.0f - std::pow(1.0f - r, 1.35f));
     const float hk = E(part, P_HPF);
     tgt[SM_HP] = hk < 0.004f ? 0.0f : 1.0f - std::exp(-2.0f * PI * 16.0f * std::exp2(hk * 9.4f) / fos);
-    const float lp = B(part, P_LFO_PITCH), lf = B(part, P_LFO_FILT);
+    for (int k = 0; k < NLFO; k++) {
+        const float lp = B(part, lfoP(k, P_LFO_PITCH)), lf = B(part, lfoP(k, P_LFO_FILT));
+        tgt[SM_LP + k] = lp * std::fabs(lp) * 3.0f;
+        tgt[SM_LF + k] = lf * (0.3f + 0.7f * std::fabs(lf)) * 6.0f;
+        tgt[SM_LA + k] = B(part, lfoP(k, P_LFO_AMP));
+    }
     const float vib = mwV * E(part, P_MS_PITCH), wah = mwV * E(part, P_MS_FILT);
-    tgt[SM_LP] = lp * std::fabs(lp) * 3.0f;
-    tgt[SM_LF] = lf * (0.3f + 0.7f * std::fabs(lf)) * 6.0f;
-    tgt[SM_LA] = B(part, P_LFO_AMP);
     const float pb = B(part, P_PE_INT);
     tgt[SM_PE] = pb * std::fabs(pb) * 4.0f;      /* octaves */
     const float tone = B(part, P_TONE);
@@ -893,16 +898,26 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
     const float f1 = hzOf(n1), f2 = hzOf(n2);
     const float fH = std::min(hzOf(v.p + bendS + 12.0f * (float)(Q[P_F_TYPE] - 3)), 0.3f * sr);
 
-    /* the LFO */
-    const bool own = Q[P_LFO_KTRIG] != 0;
-    const float linc = std::min(lfoRate(part) * isr, 0.4f);
-    if (!own) {
-        v.lph = parts[part].lph;
-        v.lph2 = parts[part].lph2;
-        v.lcyc = parts[part].lcyc;
+    /* the LFOs: only those that move something run in the voice */
+    struct Run { Lfo *l; int k, var, wave; float inc, fadeStep; uint32_t salt; bool strike; } run[NLFO];
+    int nrun = 0;
+    float lfo[NLFO] = {};
+    for (int k = 0; k < NLFO; k++) {
+        const bool strike = Q[lfoP(k, P_LFO_TENV)] != 0, color = m1 == CM_LFO + k || m2 == CM_LFO + k;
+        if (!strike && !color && !(k == 0 && mwV > 0.0f) && v.lfo[k].fade >= 1.0f
+            && cur[SM_LP + k] == 0.0f && tgt[SM_LP + k] == 0.0f && cur[SM_LF + k] == 0.0f && tgt[SM_LF + k] == 0.0f && cur[SM_LA + k] == 0.0f && tgt[SM_LA + k] == 0.0f)
+            continue;
+        const bool own = Q[lfoP(k, P_LFO_KTRIG)] != 0;
+        Lfo &l = v.lfo[k];
+        if (!own) {
+            l.ph = parts[part].lfo[k].ph;
+            l.ph2 = parts[part].lfo[k].ph2;
+            l.cyc = parts[part].lfo[k].cyc;
+        }
+        run[nrun++] = {&l, k, Q[lfoP(k, P_LFO_VAR)], Q[lfoP(k, P_LFO_WAVE)], std::min(lfoRate(part, k) * isr, 0.4f),
+                       l.fade < 1.0f ? isr / (0.012f * std::exp2(unit(Q[lfoP(k, P_LFO_FADE)]) * 9.4f)) : 0.0f,   /* .. 8 s */
+                       (own ? (uint32_t)(v.idx + 3) * 977u : 11u) + (uint32_t)k * 7919u, strike};
     }
-    const uint32_t salt = own ? (uint32_t)(v.idx + 3) * 977u : 11u;
-    const float fadeStep = v.lfade < 1.0f ? isr / (0.012f * std::exp2(unit(Q[P_LFO_FADE]) * 9.4f)) : 0.0f;   /* .. 8 s */
     const float lsK = 1.0f - std::exp(-1.0f / (0.00035f * sr));
 
     const float steal = 1.0f / (0.0045f * sr), dkStep = 1.0f / (0.003f * sr), vcaK = 1.0f - std::exp(-1.0f / (0.0005f * sr));
@@ -916,13 +931,23 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
     for (int s = 0; s < CH; s++) {
         for (int i = 0; i < NSM; i++)
             cur[i] += stp[i];
-        bool lwrap = false;
-        const float lraw = lfoStep(Q, v.lph, v.lph2, v.lcyc, linc, salt, lwrap);
-        v.lfs += (lraw - v.lfs) * lsK;
-        if (v.lfade < 1.0f)
-            v.lfade = std::min(v.lfade + fadeStep, 1.0f);
-        const float lfv = v.lfs * v.lfade;
-        if (lwrap && Q[P_LFO_TENV] && v.gate) {  /* TRIG ENV: every cycle strikes the envelopes again */
+        bool strike = false;
+        float lpv = 0.0f, lfv = 0.0f, trem = 1.0f;   /* what the four do together: pitch, filter, loudness */
+        for (int i = 0; i < nrun; i++) {
+            Run &r = run[i];
+            Lfo &l = *r.l;
+            bool wrap = false;
+            l.s += (lfoStep(r.var, r.wave, l.ph, l.ph2, l.cyc, r.inc, r.salt, wrap) - l.s) * lsK;
+            if (l.fade < 1.0f)
+                l.fade = std::min(l.fade + r.fadeStep, 1.0f);
+            strike = strike || (wrap && r.strike);
+            const float x = l.s * l.fade, la = cur[SM_LA + r.k];
+            lfo[r.k] = x;
+            lpv += (cur[SM_LP + r.k] + (r.k == 0 ? vib * vib * 0.5f : 0.0f)) * x;
+            lfv += (cur[SM_LF + r.k] + (r.k == 0 ? wah * wah * 3.0f : 0.0f)) * x;
+            trem *= la >= 0.0f ? 1.0f - la * (0.5f - 0.5f * x) : 1.0f + la * (0.5f + 0.5f * x);
+        }
+        if (strike && v.gate) {                  /* TRIG ENV: every cycle strikes the envelopes again */
             v.pe.st = v.fe.st = v.ae.st = ES_ATT;
             for (int i = 0; i < 3; i++)
                 em[i] = 0;                       /* (they set off with the next chunk) */
@@ -965,14 +990,14 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
             ae *= v.dk * v.dk * (3.0f - 2.0f * v.dk);
         }
         /* pitch: LFO, lever, PITCH's envelope (with SYNC on it moves OSC 2 alone: that is what tears) */
-        const float lpv = (cur[SM_LP] + vib * vib * 0.5f) * lfv, pev = cur[SM_PE] * (peF ? v.fe.v : v.pe.v);
+        const float pev = cur[SM_PE] * (peF ? v.fe.v : v.pe.v);
         const float o1 = lpv + (sync ? 0.0f : pev), o2 = lpv + pev;
         const float b1 = o1 != 0.0f ? fexp2(clampf(o1, -6.0f, 6.0f)) : 1.0f, b2 = o2 == o1 ? b1 : fexp2(clampf(o2, -6.0f, 6.0f));
         const float i1 = std::min(cur[SM_I1] * iso * b1, 0.45f), i2 = std::min(cur[SM_I2] * iso * b2 * (low2 ? 1.0f / 64.0f : 1.0f), 0.45f), i3 = std::min(cur[SM_I3] * iso * b1, 0.45f);
         /* COLOR and what moves it */
-        auto mod = [&](int m) { return m == CM_LFO ? 0.5f + 0.5f * lfv : m == CM_PENV ? v.pe.v : m == CM_FENV ? v.fe.v : m == CM_AENV ? v.ae.v : 1.0f; };
+        auto mod = [&](int m) { return m >= CM_LFO ? 0.5f + 0.5f * lfo[m - CM_LFO] : m == CM_PENV ? v.pe.v : m == CM_FENV ? v.fe.v : m == CM_AENV ? v.ae.v : 1.0f; };
         const float col1 = noC1 ? 0.0f : clampf(cur[SM_C1] * mod(m1), 0.0f, 1.0f), col2 = noC2 ? 0.0f : clampf(cur[SM_C2] * mod(m2), 0.0f, 1.0f);
-        const float oct = cur[SM_CUT] + cur[SM_ENV] * v.fe.v + (cur[SM_LF] + wah * wah * 3.0f) * lfv;
+        const float oct = cur[SM_CUT] + cur[SM_ENV] * v.fe.v + lfv;
         float g = 0.0f;
         if (ladder) {
             const float hz = std::min(18.0f * fexp2(clampf(oct, -1.5f, 10.8f)), wmax), w = wk * hz;
@@ -1050,7 +1075,6 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
             v.wasOut += (y - v.wasOut) * bbK;
             y += sixBass * v.wasOut;
         }
-        const float la = cur[SM_LA], trem = la >= 0.0f ? 1.0f - la * (0.5f - 0.5f * lfv) : 1.0f + la * (0.5f + 0.5f * lfv);
         const float amp = clampf(cur[SM_AMP] * ae * trem, 0.0f, 1.2f);
         amax = std::max(amax, amp);
         const float out = y * amp * cur[SM_PGM];
@@ -1112,21 +1136,25 @@ void Engine::chunk()
                     voiceChunk(v, bl, br);
                     err = std::max(err, v.erv * std::min(v.amp * 1.5f, 1.0f));
                 }
-        {   /* the part's shared LFO (on the host's grid while it plays in sync) */
-            const float inc = std::min(lfoRate(p) / sr, 0.4f);
+        for (int k = 0; k < NLFO; k++) {         /* the part's shared LFOs (on the host's grid while it plays in sync) */
+            Lfo &l = P.lfo[k];
+            const int var = Q[lfoP(k, P_LFO_VAR)], wave = Q[lfoP(k, P_LFO_WAVE)];
+            const uint32_t salt = 11u + (uint32_t)k * 7919u;
             bool wr = false;
             float x = 0.0f;
-            if (Q[P_TSYNC] && hostRuns && Q[P_LFO_VAR] != LV_DUAL) {
-                const double c = hostPos / DIV[divOf(E(p, P_LFO_RATE))];
-                P.lcyc = (uint32_t)(int64_t)std::floor(c);
-                P.lph = (float)(c - std::floor(c));
-                float a = P.lph, b = P.lph2;
-                uint32_t n = P.lcyc;
-                x = lfoStep(Q, a, b, n, 0.0f, 11u, wr);
-            } else
+            if (Q[P_TSYNC] && hostRuns && var != LV_DUAL) {
+                const double c = hostPos / DIV[divOf(E(p, lfoP(k, P_LFO_RATE)))];
+                l.cyc = (uint32_t)(int64_t)std::floor(c);
+                l.ph = (float)(c - std::floor(c));
+                float a = l.ph, b = l.ph2;
+                uint32_t n = l.cyc;
+                x = lfoStep(var, wave, a, b, n, 0.0f, salt, wr);
+            } else {
+                const float inc = std::min(lfoRate(p, k) / sr, 0.4f);
                 for (int i = 0; i < CH; i++)
-                    x = lfoStep(Q, P.lph, P.lph2, P.lcyc, inc, 11u, wr);
-            P.light = 0.5f + 0.5f * x;
+                    x = lfoStep(var, wave, l.ph, l.ph2, l.cyc, inc, salt, wr);
+            }
+            l.light = 0.5f + 0.5f * x;
         }
         if (still)
             continue;

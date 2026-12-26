@@ -113,14 +113,14 @@ int main()
         };
         struct K { const char *name; int param; };   /* every knob: up goes up, down comes down */
         const K knobs[] = {
-            {"LFO WAVE", P_LFO_WAVE}, {"FADE TIME", P_LFO_FADE}, {"LFO RATE", P_LFO_RATE}, {"LFO PITCH", P_LFO_PITCH}, {"LFO FILTER", P_LFO_FILT}, {"LFO AMP", P_LFO_AMP},
-            {"PITCH ENV", P_PE_INT}, {"PITCH ATTACK", P_PE_A}, {"PITCH DECAY", P_PE_D}, {"ARP TYPE", P_ARP_TYPE}, {"ARP STEP", P_ARP_STEP}, {"ERROR AMOUNT", P_ERR_AMT}, {"AGE", P_COND}, {"PRE DELAY", P_RV_PRE},
-            {"OSC 1 WAVE", P_O1_WAVE}, {"OSC 1 OCTAVE", P_O1_OCT}, {"OSC 1 COLOR", P_O1_COLOR}, {"OSC 1 COLOR MOD", P_O1_MOD}, {"OSC 1 COARSE TUNE", P_O1_COARSE}, {"OSC 1 FINE TUNE", P_O1_FINE}, {"CROSS MOD", P_O1_XMOD},
-            {"OSC 2 WAVE", P_O2_WAVE}, {"OSC 2 OCTAVE", P_O2_OCT}, {"OSC 2 COLOR", P_O2_COLOR}, {"OSC 2 COLOR MOD", P_O2_MOD}, {"OSC 2 COARSE TUNE", P_O2_COARSE}, {"OSC 2 FINE TUNE", P_O2_FINE},
-            {"OSC 3 WAVE", P_O3_WAVE}, {"OSC 3 COLOR", P_O3_COLOR}, {"OSC 3 TUNE", P_O3_TUNE}, {"OSC 1 LEVEL", P_MIX_1}, {"OSC 2 LEVEL", P_MIX_2}, {"OSC 3 LEVEL", P_MIX_3}, {"NOISE LEVEL", P_MIX_N},
+            {"FADE TIME", P_LFO_FADE}, {"LFO RATE", P_LFO_RATE}, {"LFO PITCH", P_LFO_PITCH}, {"LFO FILTER", P_LFO_FILT}, {"LFO AMP", P_LFO_AMP},
+            {"PITCH ENV", P_PE_INT}, {"PITCH ATTACK", P_PE_A}, {"PITCH DECAY", P_PE_D}, {"ERROR AMOUNT", P_ERR_AMT},
+            {"OSC 1 WAVE", P_O1_WAVE}, {"OSC 1 COLOR", P_O1_COLOR}, {"OSC 1 COARSE TUNE", P_O1_COARSE}, {"OSC 1 FINE TUNE", P_O1_FINE}, {"CROSS MOD", P_O1_XMOD},
+            {"OSC 2 WAVE", P_O2_WAVE}, {"OSC 2 COLOR", P_O2_COLOR}, {"OSC 2 COARSE TUNE", P_O2_COARSE}, {"OSC 2 FINE TUNE", P_O2_FINE},
+            {"OSC 3 COLOR", P_O3_COLOR}, {"OSC 3 TUNE", P_O3_TUNE}, {"OSC 1 LEVEL", P_MIX_1}, {"OSC 2 LEVEL", P_MIX_2}, {"OSC 3 LEVEL", P_MIX_3}, {"NOISE LEVEL", P_MIX_N},
             {"FILTER TYPE", P_F_TYPE}, {"CUTOFF", P_CUTOFF}, {"RESONANCE", P_RESO}, {"HPF CUTOFF", P_HPF}, {"FILTER ENV", P_F_ENV}, {"FILTER KEY", P_F_KEY}, {"FILTER VELOCITY SENS", P_F_VEL},
-            {"AMP VELOCITY SENS", P_A_VEL}, {"TONE", P_TONE}, {"LEVEL", P_LEVEL}, {"EFFECT TYPE", P_FX_TYPE}, {"EFFECT TONE", P_FX_TONE}, {"EFFECT DEPTH", P_FX_DEPTH},
-            {"DELAY CHORUS TYPE", P_DC_TYPE}, {"DELAY CHORUS TIME", P_DC_TIME}, {"DELAY CHORUS FEEDBACK", P_DC_FB}, {"DELAY CHORUS LEVEL", P_DC_LEVEL}, {"REVERB TYPE", P_RV_TYPE}, {"REVERB TIME", P_RV_TIME}, {"REVERB LEVEL", P_RV_LEVEL},
+            {"TONE", P_TONE}, {"LEVEL", P_LEVEL}, {"EFFECT TONE", P_FX_TONE}, {"EFFECT DEPTH", P_FX_DEPTH},
+            {"DELAY CHORUS TIME", P_DC_TIME}, {"DELAY CHORUS FEEDBACK", P_DC_FB}, {"DELAY CHORUS LEVEL", P_DC_LEVEL}, {"REVERB TIME", P_RV_TIME}, {"REVERB LEVEL", P_RV_LEVEL},
             {"FILTER ATTACK", P_FA}, {"FILTER DECAY", P_FD}, {"FILTER SUSTAIN", P_FS}, {"FILTER RELEASE", P_FR}, {"AMP ATTACK", P_AA}, {"AMP DECAY", P_AD}, {"AMP SUSTAIN", P_AS}, {"AMP RELEASE", P_AR}, {"PORTAMENTO", P_PORTA}};
         for (auto &k : knobs) {
             const int d = PARAMS[k.param].def;
@@ -140,13 +140,21 @@ int main()
             press(b.name, 0.0f);
             CHECK(p.value(0, b.param) == d, "%s: a second click", PARAMS[b.param].id);
         }
-        const K vars[] = {{"LFO VARIATION", P_LFO_VAR}, {"OSC 1 VARIATION", P_O1_VAR}, {"OSC 2 VARIATION", P_O2_VAR}, {"FILTER VARIATION", P_F_VAR}};
-        for (auto &v : vars) {                   /* VARIATION: a click steps on, round and round */
-            const int n = PARAMS[v.param].hi - PARAMS[v.param].lo + 1, d = p.value(0, v.param);
-            for (int i = 1; i <= n; i++) {
-                press(v.name, 0.0f);
-                CHECK(p.value(0, v.param) == PARAMS[v.param].lo + (d - PARAMS[v.param].lo + i) % n, "%s: step %d gave %d", PARAMS[v.param].id, i, p.value(0, v.param));
+        for (int k = 0; k < NLFO; k++) {         /* the section shows one LFO of four: its controls turn that one and no other */
+            press("LFO " + juce::String(k + 1), 0.0f);
+            press("LFO RATE", -600.0f);
+            press("LFO WAVE #3", 0.0f);
+            press("KEY TRIG", 0.0f);
+            for (int i = 0; i < NLFO; i++) {
+                const int q = lfoP(i, P_LFO_RATE), w = lfoP(i, P_LFO_WAVE), t = lfoP(i, P_LFO_KTRIG);
+                CHECK((p.value(0, q) == 1023) == (i == k) && (p.value(0, w) == LW_SQR) == (i == k) && (p.value(0, t) == 1) == (i == k), "LFO %d on the panel, LFO %d: %d %d %d", k + 1, i + 1, p.value(0, q), p.value(0, w), p.value(0, t));
             }
+            for (int q : {lfoP(k, P_LFO_RATE), lfoP(k, P_LFO_WAVE), lfoP(k, P_LFO_KTRIG)}) p.setValue(0, q, PARAMS[q].def);
+        }
+        press("LFO 1", 0.0f);
+        for (int want : {2, 3, 0, 1}) {          /* VOICES: 16 to begin with, then round */
+            press("VOICES", 0.0f);
+            CHECK(p.gvalue(G_VOICES) == want, "VOICES %d, not %d", p.gvalue(G_VOICES), want);
         }
         const K lists[] = {{"LFO VARIATION", P_LFO_VAR}, {"LFO WAVE", P_LFO_WAVE}, {"ARP TYPE", P_ARP_TYPE}, {"ARP STEP", P_ARP_STEP}, {"OSC 1 VARIATION", P_O1_VAR}, {"OSC 1 OCTAVE", P_O1_OCT}, {"OSC 1 COLOR MOD", P_O1_MOD},
                            {"OSC 2 VARIATION", P_O2_VAR}, {"OSC 2 OCTAVE", P_O2_OCT}, {"OSC 2 COLOR MOD", P_O2_MOD}, {"OSC 3 WAVE", P_O3_WAVE}, {"FILTER VARIATION", P_F_VAR}, {"EFFECT TYPE", P_FX_TYPE}, {"DELAY CHORUS TYPE", P_DC_TYPE}, {"REVERB TYPE", P_RV_TYPE}};

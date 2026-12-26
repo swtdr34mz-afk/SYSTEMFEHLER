@@ -59,7 +59,7 @@ Look::Look()
     setColour(PopupMenu::textColourId, col::legend);
     setColour(PopupMenu::highlightedBackgroundColourId, Colour(0xff0f6478));
     setColour(PopupMenu::highlightedTextColourId, Colours::white);
-    setColour(PopupMenu::headerTextColourId, col::cyan);
+    setColour(PopupMenu::headerTextColourId, col::light);
     setColour(AlertWindow::backgroundColourId, Colour(0xff1c1f22));
     setColour(AlertWindow::textColourId, col::legend);
     setColour(TextEditor::backgroundColourId, Colour(0xff0b0b0c));
@@ -72,7 +72,7 @@ juce::Typeface::Ptr Look::getTypefaceForFont(const juce::Font &) { return get().
 void Look::drawPopupMenuBackground(juce::Graphics &g, int w, int h)
 {
     g.fillAll(findColour(juce::PopupMenu::backgroundColourId));
-    g.setColour(col::cyan.withAlpha(0.7f));
+    g.setColour(col::light.withAlpha(0.7f));
     g.drawRect(0, 0, w, h, 1);
 }
 
@@ -182,13 +182,13 @@ void drawKnob(juce::Graphics &g, juce::Point<float> c, float R, int seed, bool l
 {
     using namespace juce;
     if (lit)
-        halo(g, c, R * 1.27f, R * 2.05f, 0.21f);
+        halo(g, c, R * 1.25f, R * 2.42f, 0.46f);   /* (it glows: far over the steel, gone before the component ends) */
     drawPart(g, "knob" + String((seed * 7 + seed / 3) % 4) + (lit ? "_1" : "_0"), Rectangle<float>(R * KNOB_PIC, R * KNOB_PIC).withCentre(c.translated(R * 0.30f, R * 0.30f)));
-    capWear(g, c, R * 0.80f, seed);
+    capWear(g, c, R * 0.64f, seed);
     /* the pointer: a bar of white let into the cap and over its shoulder, the lamp running along it */
     const float w = R * 0.125f;
     Path p;
-    p.addRoundedRectangle(-w * 0.5f, -R * 0.945f, w, R * 0.50f, w * 0.18f);
+    p.addRoundedRectangle(-w * 0.5f, -R * 0.70f, w, R * 0.42f, w * 0.18f);
     const auto t = AffineTransform::rotation(a).translated(c.x, c.y);
     p.applyTransform(t);
     g.setColour(Colours::black.withAlpha(0.45f));
@@ -283,7 +283,7 @@ void drawWindow(juce::Graphics &g, juce::Rectangle<float> r)
     g.fillRoundedRectangle(r.expanded(3.0f), 3.0f);
     g.setColour(Colours::white.withAlpha(0.10f));
     g.drawRoundedRectangle(r.expanded(3.0f), 3.0f, 1.0f);
-    g.setGradientFill(ColourGradient(Colour(0xff06191d), r.getX(), r.getY(), Colour(0xff030b0d), r.getX(), r.getBottom(), false));
+    g.setGradientFill(ColourGradient(Colour(0xff0c1807), r.getX(), r.getY(), Colour(0xff050b03), r.getX(), r.getBottom(), false));
     g.fillRect(r);
     g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.06f), r.getX(), r.getY(), Colours::transparentWhite, r.getX(),
                                      r.getY() + r.getHeight() * 0.45f, false));
@@ -504,8 +504,8 @@ void drawPlate(juce::Graphics &g, juce::Rectangle<float> r, float sc, int seed)
                 /* the lamp stands on brushed steel as a tall, soft band; a second, weaker one from the window */
                 const float fx = (r.getX() + (float)x / d) / dw + tilt, lean = fx + 0.07f * fy;
                 const float b1 = (lean - 0.24f) / 0.17f, b2 = (lean - 0.80f) / 0.10f, b3 = (lean - 0.52f) / 0.045f;
-                const float lam = 0.150f * std::exp(-b1 * b1) + 0.090f * std::exp(-b2 * b2) + 0.034f * std::exp(-b3 * b3);
-                const float v = ((0.205f + lam) * (1.06f - 0.24f * fy)) * tone + st * (0.0235f + 0.170f * lam) + (rnd.nextFloat() - 0.5f) * 0.008f;
+                const float lam = 0.074f * std::exp(-b1 * b1) + 0.044f * std::exp(-b2 * b2) + 0.017f * std::exp(-b3 * b3);
+                const float v = ((0.098f + lam) * (1.06f - 0.24f * fy)) * tone + st * (0.0135f + 0.190f * lam) + (rnd.nextFloat() - 0.5f) * 0.008f;
                 const auto c8 = [](float t) { return (uint8)jlimit(0, 255, (int)(t * 255.0f + 0.5f)); };
                 auto *px = (PixelRGB *)(row8 + x * bd.pixelStride);
                 px->setARGB(255, c8(v * 0.965f), c8(v), c8(v * 1.045f));
@@ -519,9 +519,9 @@ void drawPlate(juce::Graphics &g, juce::Rectangle<float> r, float sc, int seed)
     g.setOpacity(1.0f);
     g.drawImage(im, r, RectanglePlacement::stretchToFit);
     /* the broken edges: bright towards the lamp, dark away from it */
-    g.setColour(Colours::white.withAlpha(0.34f));
-    g.fillRect(r.withHeight(1.0f));
     g.setColour(Colours::white.withAlpha(0.20f));
+    g.fillRect(r.withHeight(1.0f));
+    g.setColour(Colours::white.withAlpha(0.11f));
     g.fillRect(r.withWidth(0.9f));
     g.setColour(Colours::black.withAlpha(0.42f));
     g.fillRect(r.withTop(r.getBottom() - 1.1f));
