@@ -93,6 +93,7 @@ public:
     void resized() override;
     bool sized = false;
     SystemfehlerPanel &getPanel() { return panel; }
+    const swtd::Tips &getTips() const { return tips; }
 
 private:
     SystemfehlerProcessor &proc;
