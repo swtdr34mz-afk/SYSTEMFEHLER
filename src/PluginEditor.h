@@ -94,6 +94,7 @@ public:
     bool sized = false;
     SystemfehlerPanel &getPanel() { return panel; }
     const swtd::Tips &getTips() const { return tips; }
+    void zoomTo(int section) { zoom.zoomTo(section); }
 
 private:
     SystemfehlerProcessor &proc;

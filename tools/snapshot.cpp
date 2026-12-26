@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SYSTEMFEHLER) */
 /* A picture of the editor (a PNG), without a window: for checking the panel's drawing.
- *   SystemfehlerShot out.png scale page [x y w h: that part of the panel, at the scale]  */
+ *   SystemfehlerShot out.png scale page [x y w h: that part of the panel, at the scale]
+ *   SF_PATCH=n, SF_SET="cutoff=300,err_on=1": what it shows; SF_ZOOM=n: that section zoomed; SF_WELCOME=1: the first start's card */
 #include "PluginEditor.h"
 
 int main(int argc, char **argv)
@@ -11,7 +12,11 @@ int main(int argc, char **argv)
     const float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     const int page = argc > 3 ? std::atoi(argv[3]) : 0;
     SystemfehlerProcessor proc;
-    juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("SYSTEMFEHLER").getChildFile("welcome.txt").replaceWithText("seen");
+    auto seen = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("SYSTEMFEHLER").getChildFile("welcome.txt");
+    if (juce::SystemStats::getEnvironmentVariable("SF_WELCOME", "").isEmpty())
+        seen.replaceWithText("seen");
+    else
+        seen.replaceWithText("new");
     /* a chord held, so the display shows a wave and the voices' lamps burn. SF_PATCH, SF_SET (part-parameter=value,...) for other views */
     proc.setCurrentProgram(juce::SystemStats::getEnvironmentVariable("SF_PATCH", "1").getIntValue());
     for (auto &t : juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("SF_SET", ""), ",", ""))
@@ -42,6 +47,8 @@ int main(int argc, char **argv)
         }
     };
     poll(pn);
+    if (const auto z = juce::SystemStats::getEnvironmentVariable("SF_ZOOM", ""); z.isNotEmpty())
+        dynamic_cast<SystemfehlerEditor *>(ed.get())->zoomTo(z.getIntValue());
     juce::Rectangle<int> r(0, 0, SystemfehlerPanel::W, SystemfehlerPanel::H);
     if (argc > 7)
         r = {std::atoi(argv[4]), std::atoi(argv[5]), std::atoi(argv[6]), std::atoi(argv[7])};

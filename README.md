@@ -1,5 +1,13 @@
 # SYSTEMFEHLER
 
-A free polysynth plugin in the spirit of the Roland SYSTEM-8, in the making.
+A free polysynth plugin in the spirit of the Roland SYSTEM-8: three oscillators with analog, digital and FM waves,
+eight filters, two elder synths on the same panel (ACHTER, SECHSER), two parts as layer or split, arpeggiator,
+chord memory, effects, 8 or 16 voices. And a button called ERROR: a loose contact that makes a voice slip now and
+then, always in key.
 
-Unofficial and independent - not affiliated with Roland.
+VST3 for Windows, VST3 / AU / app for the Mac, VST3 / LV2 / app for Linux.
+Download: https://swtdr34mz-afk.github.io
+
+SYSTEMFEHLER is its own instrument, a simulation, not an emulator. Unofficial and independent - not affiliated with Roland.
+
+License: MPL-2.0

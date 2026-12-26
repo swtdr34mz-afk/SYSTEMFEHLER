@@ -4,7 +4,7 @@
   "shelf": "SYNTH",
   "kind": "synth",
   "tile": { "code": "SYS", "name": "SYSTEM FEHLER", "body": "#212326", "accent": "#1fc8f0" },
-  "pitch": "mpe-switch",
+  "pitch": "mpe",
   "tip": {
     "text": "Hold a chord, press ERROR and wait for the voices to slip. Then turn COLOR.",
     "roles": ["pad", "bass", "lead", "weird"],
