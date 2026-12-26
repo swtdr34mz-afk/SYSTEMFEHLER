@@ -66,28 +66,31 @@ juce_add_plugin(Systemfehler
     BLUETOOTH_PERMISSION_TEXT "SYSTEMFEHLER uses Bluetooth to connect Bluetooth MIDI keyboards and controllers.")
 
 juce_add_binary_data(SystemfehlerData SOURCES
-    fonts/Barlow-Medium.ttf
-    fonts/Barlow-SemiBold.ttf
-    fonts/Barlow-Bold.ttf
+    fonts/SairaSemiCondensed-Medium.ttf
+    fonts/SairaSemiCondensed-SemiBold.ttf
+    fonts/Michroma-Regular.ttf
     fonts/ShareTechMono-Regular.ttf
-    res/parts/knob0.png
-    res/parts/knob1.png
-    res/parts/knob2.png
-    res/parts/knob3.png
-    res/parts/cutoff.png
+    res/parts/knob0_0.png
+    res/parts/knob0_1.png
+    res/parts/knob1_0.png
+    res/parts/knob1_1.png
+    res/parts/knob2_0.png
+    res/parts/knob2_1.png
+    res/parts/knob3_0.png
+    res/parts/knob3_1.png
+    res/parts/enc_0.png
+    res/parts/enc_1.png
+    res/parts/cap0_0.png
+    res/parts/cap0_1.png
+    res/parts/cap1_0.png
+    res/parts/cap1_1.png
+    res/parts/slot.png
     res/parts/led0.png
     res/parts/led1.png
     res/parts/key0.png
     res/parts/key1.png
-    res/parts/lever2_0.png
-    res/parts/lever2_1.png
-    res/parts/lever3_0.png
-    res/parts/lever3_1.png
-    res/parts/lever3_2.png
-    res/parts/lever4_0.png
-    res/parts/lever4_1.png
-    res/parts/lever4_2.png
-    res/parts/lever4_3.png
+    res/parts/err0.png
+    res/parts/err1.png
     res/swtdr34mz-tag.png)
 
 set(VS_SOURCES src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp dsp/Engine.cpp dsp/Params.cpp dsp/Presets.cpp)

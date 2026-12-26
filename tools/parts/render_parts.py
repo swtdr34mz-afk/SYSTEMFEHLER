@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """SYSTEMFEHLER's parts as real objects: modelled here, lit by one studio lamp at the upper left, rendered with Blender's Cycles.
-   pip install bpy;  python3 render_parts.py OUTDIR [knob|cutoff|lever|led|key ...]
-   Lengths are panel units (the panel is 1960 x 676). The camera looks down on the panel, as in the studio photograph,
-   tilted a little (TILT) so that a tall part shows a sliver of its body behind the cap; the picture is stretched by 1/cos so that round stays round."""
+   pip install bpy;  python3 render_parts.py OUTDIR [knob|enc|cap|slot|led|key|err ...]
+   Lengths are panel units. The camera looks down on the panel, tilted a little (TILT) so that a tall part shows a sliver
+   of its body behind the cap; the picture is stretched by 1/cos so that round stays round. Every part that can light up
+   is rendered dark and lit: the light is really in it, and falls on what stands beside it."""
 import bpy, math, sys, os, random
 from mathutils import Vector
-OUT = sys.argv[1]; WHAT = sys.argv[2:] or ["knob", "cutoff", "lever", "led", "key"]
-TILT = math.radians(-12)
+OUT = sys.argv[1]; WHAT = sys.argv[2:] or ["knob", "enc", "cap", "slot", "led", "key", "err"]
+CY = (0.020, 0.60, 0.88)                                              # the one light: cyan
+TILT = math.radians(-3)
 PPU = float(os.environ.get("PPU", "0"))
 SAMPLES = int(os.environ.get("SAMPLES", "160"))
 os.makedirs(OUT, exist_ok=True)
@@ -116,25 +118,82 @@ def render(s, name):
     al = np.where(al < 0.97, np.clip((al - 0.02) / 0.98, 0, 1) * e, al); a[..., 3] = al * 255; a[al <= 0] = 0
     Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8)).save(f, optimize=True)
 
-def knob(name, R, H, ppu, seed, cool):
-    s = reset(); s.cycles.seed = seed; catcher(s)
-    base = (0.030, 0.0295 + 0.0004 * cool, 0.0335 + 0.003 * cool)
-    cap = blasted("cap", base)
-    side = mat("side", (0.0030, 0.0030, 0.0033), 0.15, 0.0, 0.75, bump=0.02, bscale=0.8)
-    edge = mat("edge", (0.36, 0.36, 0.38), 0.30, 1.0)
-    c = 0.008 * R + 0.20
-    prof = [(R * 1.03, 0.4, 1), (R * 1.025, H * 0.2, 1), (R * 1.0, H - c * 1.6, 1), (R - c * 0.25, H - c * 0.9, 2), (R - c * 1.1, H - c * 0.10, 0), (R - c * 1.5, H - 0.0, 0),
-            (R * 0.80, H - 0.10, 0), (R * 0.45, H - 0.22, 0), (0.001, H - 0.26, 0)]
-    o = lathe(s, prof, [cap, side, edge]); o.rotation_euler[2] = seed
-    # the picture's middle is the cap's middle
-    off = H * math.tan(TILT)
-    camera(s, R * 4.0, R * 4.0, R * 0.45, off - R * 0.45, ppu); render(s, name)
+def ribbed(s, prof, ribs, mats, seg=None, name="r"):
+    """prof: [(r, z, depth of the ribs, material)]: a turned body whose side is milled with soft ribs"""
+    seg = seg or ribs * 10; v, f, mi = [], [], []
+    for r, z, d, _ in prof:
+        for i in range(seg):
+            a = 2 * math.pi * i / seg; w = (0.5 - 0.5 * math.cos(a * ribs)) ** 1.6; q = r - d * w
+            v.append((q * math.cos(a), q * math.sin(a), z))
+    for k in range(len(prof) - 1):
+        for i in range(seg):
+            j = (i + 1) % seg; f.append((k * seg + i, k * seg + j, (k + 1) * seg + j, (k + 1) * seg + i)); mi.append(prof[k][3])
+    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f)
+    for m in mats: me.materials.append(m)
+    for i, p in enumerate(me.polygons): p.material_index = mi[i]; p.use_smooth = True
+    me.update(); o = bpy.data.objects.new(name, me); s.collection.objects.link(o)
+    try: me.set_sharp_from_angle(angle=math.radians(38))
+    except Exception: pass
+    return o
 
-def tube(s, pts, rs, m, seg=64):
-    """a round pin through pts with radii rs"""
-    a, b = Vector(pts[0]), Vector(pts[-1]); ax = (b - a).normalized(); L = (b - a).length
-    o = lathe(s, [(r, z * L, k) for (r, z, k) in rs], m, seg); o.rotation_mode = "QUATERNION"
-    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(ax); o.location = a; return o
+def soft(name, col, rough, grain=0.35):
+    """soft-touch plastic: a fine even grain, dull, with worn spots that shine a little"""
+    return mat(name, col, rough, 0.0, 0.45, bump=grain, bscale=3.4, rvar=0.10)
+
+def ring(s, r0, r1, z, lit, power=1.0):
+    """the light under a knob: a band of frosted acrylic let into the panel round its foot"""
+    m = mat("ring", (0.055, 0.061, 0.066) if not lit else (0.008, 0.10, 0.13), 0.40, 0.0, 0.5, bump=0.12, bscale=2.0, emit=CY if lit else None, power=0.72 * power)
+    hot = mat("hot", (0.02, 0.2, 0.24), 0.45, emit=(0.10, 0.80, 0.98), power=0.90 * power) if lit else m
+    lip = mat("lip", (0.006, 0.006, 0.007), 0.5)
+    mid = (r0 + r1) / 2
+    lathe(s, [(r1 + 1.1, 0.05, 2), (r1 + 0.1, 0.10, 0), (r1 - 0.2, z * 0.85, 0), (mid + 0.5, z, 1), (mid - 0.5, z, 0), (r0 + 0.2, z * 0.85, 0), (r0, 0.2, 2), (r0 - 2.5, 0.1, 2)], [m, hot, lip], 200)
+
+def knob(name, R, H, ppu, seed, cool, lit):
+    s = reset(); s.cycles.seed = seed; catcher(s)
+    ring(s, R * 1.13, R * 1.265, 1.3, lit)
+    side = mat("side", (0.0085, 0.0086, 0.0092), 0.40, 0.0, 0.5, bump=0.10, bscale=2.2, rvar=0.10)
+    cap = soft("cap", (0.020 + 0.003 * cool, 0.0205 + 0.003 * cool, 0.022 + 0.004 * cool), 0.50 - 0.06 * cool)
+    rim = mat("rim", (0.030, 0.031, 0.034), 0.26, 0.0, 0.6, rvar=0.06)
+    d = 0.062 * R
+    prof = [(R * 1.05, 0.3, d * 0.2, 0), (R * 1.045, 1.6, d, 0), (R * 1.0, H * 0.86, d, 0), (R * 0.975, H * 0.93, d * 0.75, 0), (R * 0.90, H * 0.955, 0, 2),
+            (R * 0.862, H * 0.985, 0, 2), (R * 0.845, H, 0, 2), (R * 0.815, H - 0.02, 0, 2), (R * 0.79, H - 0.32, 0, 1), (R * 0.55, H - 0.72, 0, 1), (R * 0.28, H - 0.95, 0, 1), (0.001, H - 1.0, 0, 1)]
+    o = ribbed(s, prof, 44, [side, cap, rim]); o.rotation_euler[2] = seed * 1.7
+    camera(s, R * 4.4, R * 4.4, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
+
+def encoder(name, R, H, ppu, seed, lit):
+    """VARIATION: an endless knob, wide and low, its top a bowl for a fingertip"""
+    s = reset(); s.cycles.seed = seed; catcher(s)
+    ring(s, R * 1.09, R * 1.195, 1.3, lit)
+    side = mat("side", (0.010, 0.0102, 0.011), 0.36, 0.0, 0.5, bump=0.06, bscale=2.0)
+    bowl = soft("bowl", (0.026, 0.0265, 0.029), 0.40, 0.18)
+    rim = mat("rim", (0.10, 0.105, 0.11), 0.24, 0.9, rvar=0.05)
+    pts = [(R * 1.03, 0.3, 0), (R * 1.02, H * 0.55, 0), (R * 0.985, H * 0.88, 2), (R * 0.95, H * 0.985, 2), (R * 0.925, H, 1)]
+    pts += [(R * 0.90 * math.cos(k * math.pi / 2 / 16), H - 0.1 - 3.6 * math.sin(k * math.pi / 2 / 16) ** 1.3, 1) for k in range(16)] + [(0.001, H - 3.7, 1)]
+    lathe(s, pts, [side, bowl, rim], 256)
+    camera(s, R * 4.2, R * 4.2, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
+
+def box(s, w, h, z0, z1, bev, m, loc=(0, 0), seg=5):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(loc[0], loc[1], (z0 + z1) / 2)); o = bpy.context.object; o.scale = (w, h, z1 - z0)
+    bpy.ops.object.transform_apply(scale=True); b = o.modifiers.new("b", "BEVEL"); b.width = bev; b.segments = seg; o.data.materials.append(m)
+    for p in o.data.polygons: p.use_smooth = True
+    return o
+
+def fadercap(name, w, h, H, ppu, seed, lit):
+    """a slider's cap: two flanks rising to a ridge, a rod of acrylic let in along it"""
+    s = reset(); s.cycles.seed = seed; catcher(s)
+    body = soft("body", (0.018, 0.0185, 0.0205), 0.46, 0.28)
+    prof = [(-0.5, 0.0), (-0.5, 0.42), (-0.44, 0.56), (-0.20, 0.80), (-0.13, 1.0), (0.13, 1.0), (0.20, 0.80), (0.44, 0.56), (0.5, 0.42), (0.5, 0.0)]
+    v, f = [], []; n = len(prof)
+    for x in (-w / 2, w / 2):
+        for y, z in prof: v.append((x, y * h, 1.2 + z * (H - 1.2)))
+    for i in range(n - 1): f.append((i, i + 1, n + i + 1, n + i))
+    f += [tuple(range(n))[::-1], tuple(range(n, 2 * n))]
+    me = bpy.data.meshes.new("c"); me.from_pydata(v, [], f); me.materials.append(body); o = bpy.data.objects.new("c", me); s.collection.objects.link(o)
+    me.validate(); me.update(); b = o.modifiers.new("b", "BEVEL"); b.width = 0.75; b.segments = 4; b.limit_method = "ANGLE"; b.angle_limit = math.radians(20)
+    for p in me.polygons: p.use_smooth = True
+    rod = mat("rod", (0.24, 0.255, 0.265) if not lit else (0.01, 0.10, 0.13), 0.30, 0.0, 0.6, emit=(0.06, 0.74, 0.97) if lit else None, power=0.92)
+    box(s, w * 0.94, h * 0.12, H - 1.0, H + 0.45, 0.35, rod)
+    camera(s, w * 2.6, h * 4.0, w * 0.12, H * math.tan(TILT) - h * 0.45, ppu); render(s, name)
 
 def slotted(s, w, h, depth, size=700):
     """the panel with a long round-ended hole, its walls and its dark floor"""
@@ -156,54 +215,107 @@ def slotted(s, w, h, depth, size=700):
     for i, q in enumerate(me.polygons): q.material_index = 0 if i < 2 * N else 1; q.use_smooth = i < 3 * N
     o = bpy.data.objects.new("h", me); s.collection.objects.link(o)
 
-def lever(name, h, t, reach, ppu, seed):
-    s = reset(); s.cycles.seed = seed; slotted(s, 17, h, 26)
-    l = bpy.data.lights.new("f", "AREA"); l.energy = 2.2e5; l.size = 160; q = bpy.data.objects.new("f", l); s.collection.objects.link(q); q.location = (-60, -40, 330); q.rotation_euler = (Vector((0, 0, 0)) - q.location).to_track_quat("-Z", "Y").to_euler()
-    top = 17.0; ang = t * math.radians(26); off = top * math.tan(TILT)   # the end appears off its place by the tilt: aim so that it lands on its name
-    tip = Vector((0, -t * reach + top * math.tan(-TILT) * -1.0, top)); tip.y = -t * reach - (-top * math.tan(-TILT))
-    foot = Vector((0, -t * reach * 0.25, -20)); ax = (tip - foot).normalized()
-    pin = mat("pin", (0.80, 0.80, 0.82), 0.36, 0.72, bump=0.10, bscale=1.6, stretch=(1, 1, 0.03)); end = turned("end", (0.60, 0.60, 0.61))
-    tube(s, [foot, tip], [(5.6, 0, 0), (6.1, 0.955, 0), (6.35, 0.96, 1), (6.35, 0.985, 1), (6.0, 1.0, 1), (4.5, 1.004, 1), (0.001, 1.006, 1)], [pin, end], 96)
-    camera(s, 44, h + 37, 0, 0, ppu); render(s, name)
+def slot(name, w, h, ppu):
+    s = reset(); s.cycles.seed = 5; slotted(s, w, h, 16)
+    camera(s, w + 24, h + 24, 0, 0, ppu); render(s, name)
 
 def led(name, on, ppu):
     s = reset()
     bpy.ops.mesh.primitive_plane_add(size=1200); o = bpy.context.object; o.is_shadow_catcher = True; o.data.materials.append(mat("panel", (0.014, 0.014, 0.0145), 0.38))
     hole = mat("hole", (0.006, 0.006, 0.006), 0.5); lathe(s, [(3.9, 0.05, 0), (3.6, 0.12, 0), (0.001, 0.12, 0)], [hole], 64)
-    lens = mat("lens", (0.13, 0.145, 0.15) if not on else (0.5, 0.95, 1.0), 0.12, 0.0, 0.6, trans=0.0 if on else 0.35, emit=(0.03, 0.62, 0.90) if on else None, power=0.95)
+    lens = mat("lens", (0.13, 0.145, 0.15) if not on else (0.02, 0.22, 0.28), 0.12, 0.0, 0.5, trans=0.0 if on else 0.35, emit=(0.012, 0.52, 0.82) if on else None, power=0.95)
     lathe(s, [(3.1, 0.1, 0), (3.1, 0.7, 0)] + [(3.1 * math.cos(a * math.pi / 24), 0.7 + 1.7 * math.sin(a * math.pi / 24), 0) for a in range(1, 12)] + [(0.001, 2.4, 0)], [lens], 64)
-    if on:                                                            # its hot core
-        lathe(s, [(1.5, 2.2, 0), (1.0, 2.46, 0), (0.001, 2.52, 0)], [mat("core", (1, 1, 1), 0.5, emit=(0.62, 0.95, 1.0), power=1.0)], 48)
+    if on:
+        lathe(s, [(1.5, 2.2, 0), (1.0, 2.46, 0), (0.001, 2.52, 0)], [mat("core", (1, 1, 1), 0.5, emit=(0.22, 0.86, 1.0), power=1.0)], 48)
     camera(s, 24, 24, 0, 0, ppu); render(s, name)
 
-def box(s, w, h, z0, z1, bev, m, loc=(0, 0)):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(loc[0], loc[1], (z0 + z1) / 2)); o = bpy.context.object; o.scale = (w, h, z1 - z0)
-    bpy.ops.object.transform_apply(scale=True); b = o.modifiers.new("b", "BEVEL"); b.width = bev; b.segments = 4; o.data.materials.append(m)
-    for p in o.data.polygons: p.use_smooth = True
-    return o
+def rloft(s, w, h, r, prof, mats, name="k", per=12, dish=0.0):
+    """a round-cornered solid from (inset, height, material) rings, the first at its foot, the last near its middle; closed.
+       dish: how deep its top is hollowed, a fingertip's bowl"""
+    v, f, mi = [], [], []
+    n = 4 * (per + 1)
+    for ins, z, _ in prof:
+        a, b = w / 2 - ins, h / 2 - ins; q = max(r - ins, 0.02 + 0.10 * min(a, b)); q = min(q, a, b)
+        for c, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            for i in range(per + 1):
+                t = math.pi / 2 * (c + i / per); x, y = sx * (a - q) + q * math.cos(t), sy * (b - q) + q * math.sin(t); v.append((x, y, z - dish * (math.cos(math.pi * x / w) * math.cos(math.pi * y / h)) ** 1.5))
+    for k in range(len(prof) - 1):
+        for i in range(n):
+            j = (i + 1) % n; f.append((k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i)); mi.append(prof[k + 1][2])
+    f.append(tuple(range(n))[::-1]); mi.append(prof[0][2]); f.append(tuple((len(prof) - 1) * n + i for i in range(n))); mi.append(prof[-1][2])
+    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f)
+    for m in mats: me.materials.append(m)
+    for q, m in zip(me.polygons, mi): q.material_index = m; q.use_smooth = True
+    me.validate(); me.update(); o = bpy.data.objects.new(name, me); s.collection.objects.link(o); return o
 
-def key(name, w, h, state, ppu):
-    """one key in its black frame: smoked satin plastic; lit, the lamp under it shows through, brightest in the middle"""
-    s = reset(); catcher(s)
-    fr = mat("frame", (0.001, 0.001, 0.001), 0.6, 0.0, 0.1)
-    box(s, w + 5.2, h + 4.8, -2, 0.35, 0.3, fr)
-    k = mat("key", (0.036, 0.039, 0.047), 0.42, 0.0, 0.5, bump=0.10, bscale=4.0)
-    if state == "lit":
-        nt = k.node_tree; p = nt.nodes["Principled BSDF"]
-        t = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (2.0 / w, 1.25 / h, 0)
-        g = nt.nodes.new("ShaderNodeTexGradient"); g.gradient_type = "SPHERICAL"; c = nt.nodes.new("ShaderNodeValToRGB")
-        c.color_ramp.elements[0].color = (0.0, 0.13, 0.20, 1); c.color_ramp.elements[1].color = (0.42, 0.97, 1.0, 1); e = c.color_ramp.elements.new(0.45); e.color = (0.015, 0.52, 0.74, 1)
-        nt.links.new(t.outputs["Object"], mp.inputs[0]); nt.links.new(mp.outputs[0], g.inputs[0]); nt.links.new(g.outputs[0], c.inputs[0]); nt.links.new(c.outputs[0], p.inputs["Emission Color"]); p.inputs["Emission Strength"].default_value = 1.15
-    box(s, w - 1.4, h, -2, 2.6, 0.7, k)
-    camera(s, w + 44, h + 44, 0, 0, ppu); render(s, name)
+def prism(s, pts, z0, z1, name="cut"):
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) < 0: pts = pts[::-1]
+    n = len(pts); v = [(x, y, z0) for x, y in pts] + [(x, y, z1) for x, y in pts]
+    f = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n))[::-1], tuple(range(n, 2 * n))]
+    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); me.validate(); me.update(); o = bpy.data.objects.new(name, me); s.collection.objects.link(o)
+    o.hide_render = True; return o
+
+def lamp(m, w, h, mid, half, rim, power):
+    """light from under the cap: brightest over the lamp, deeper towards the edge"""
+    nt = m.node_tree; p = nt.nodes["Principled BSDF"]
+    t = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.62 / w, 1.40 / h, 0)
+    g = nt.nodes.new("ShaderNodeTexGradient"); g.gradient_type = "SPHERICAL"; c = nt.nodes.new("ShaderNodeValToRGB")
+    c.color_ramp.elements[0].color = (*rim, 1); c.color_ramp.elements[1].color = (*mid, 1); e = c.color_ramp.elements.new(0.45); e.color = (*half, 1)
+    nt.links.new(t.outputs["Object"], mp.inputs[0]); nt.links.new(mp.outputs[0], g.inputs[0]); nt.links.new(g.outputs[0], c.inputs[0]); nt.links.new(c.outputs[0], p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = power
+
+# where ERROR's cap has broken: a jagged line (0..1 across the cap, y up), and the shard to the right of it
+CRACK = [(0.565, 1.10), (0.585, 0.90), (0.545, 0.80), (0.615, 0.69), (0.600, 0.60), (0.690, 0.53), (0.705, 0.43), (0.790, 0.40), (0.835, 0.30), (0.930, 0.27), (1.08, 0.215)]
+HAIR = [(0.600, 0.60), (0.515, 0.505), (0.500, 0.40), (0.425, 0.315), (0.410, 0.20)]
+
+def key(name, w, h, lit, ppu, tall=3.6, broken=False):
+    """a button: a round-cornered cap of satin plastic with a dished top, in a dark bezel; the lamp sits under it,
+       shows through the cap and leaks out round its edge. broken: ERROR's, cracked, a corner of it sunk a little"""
+    s = reset(); catcher(s); big = broken; r = 4.2 if big else 2.9; f = 1.9 if big else 1.35; gap = 0.75 if big else 0.62
+    bez = mat("bezel", (0.020, 0.0205, 0.022), 0.30, 0.0, 0.55, bump=0.05, rvar=0.08)
+    W, H = w + 2 * (gap + f), h + 2 * (gap + f)
+    rloft(s, W, H, r + gap + f, [(0, -1, 0), (0, 0.55, 0), (0.12, 0.95, 0), (0.40, 1.15, 0), (f - 0.35, 1.15, 0), (f - 0.08, 0.95, 0), (f, 0.6, 0), (f + 0.3, 0.5, 0)], [bez], "bezel")
+    pit = mat("pit", (0.0008, 0.0008, 0.0008), 0.8, 0.0, 0.1) if not lit else mat("pit", (0.0, 0.05, 0.07), 0.6, emit=(0.05, 0.72, 0.96), power=1.25)
+    rloft(s, w + 2 * gap + 0.5, h + 2 * gap + 0.5, r + gap, [(0, -1, 0), (0, 0.62, 0), (0.5, 0.64, 0)], [pit], "pit")
+    k = mat("key", (0.041, 0.0425, 0.046) if not lit else (0.02, 0.05, 0.062), 0.40, 0.0, 0.5, bump=0.13, bscale=4.2, rvar=0.10)
+    if lit: lamp(k, w, h, *(((0.10, 0.74, 0.95), (0.004, 0.34, 0.54), (0.0, 0.06, 0.105)) if big else ((0.30, 0.90, 1.0), (0.010, 0.44, 0.66), (0.0, 0.085, 0.14))), 1.10)
+    dish = 0.95 if big else 0.62; m = min(w, h) / 2 - 0.12
+    prof = [(0.35, -1, 0), (0.12, 0.2, 0), (0.0, tall - 1.15, 0), (0.07, tall - 0.62, 0), (0.26, tall - 0.25, 0), (0.58, tall - 0.05, 0), (0.95, tall, 0)]
+    prof += [(0.95 + (m - 0.95) * i / 14, tall, 0) for i in range(1, 15)]
+    cap = rloft(s, w, h, r, prof, [k], "cap", dish=dish)
+    if broken:
+        P = lambda q: [((x - 0.5) * w, (y - 0.5) * h) for x, y in q]
+        c = P(CRACK); slit = 0.55
+        def wedge(q, g):                         # a thin, tapering split along a line
+            up, dn = [], []
+            for i, (x, y) in enumerate(q):
+                x0, y0 = q[max(i - 1, 0)]; x1, y1 = q[min(i + 1, len(q) - 1)]; L = math.hypot(x1 - x0, y1 - y0); t = g[i]
+                up.append((x - (y1 - y0) / L * t, y + (x1 - x0) / L * t)); dn.append((x + (y1 - y0) / L * t, y - (x1 - x0) / L * t))
+            return up + dn[::-1]
+        def cut(o, c2, op):
+            b = o.modifiers.new("b", "BOOLEAN"); b.object = c2; b.operation = op; b.solver = "EXACT"
+        shard = cap.copy(); shard.data = cap.data.copy(); s.collection.objects.link(shard)
+        far = [(w, -h * 0.9), (w * 1.2, h), (c[0][0], h)]
+        cut(cap, prism(s, c + far, -5, 20), "DIFFERENCE"); cut(cap, prism(s, wedge(P(HAIR), [0.20, 0.17, 0.13, 0.09, 0.03]), -5 if lit else tall - 2.6, 20), "DIFFERENCE")
+        cut(cap, prism(s, wedge(c, [slit * 0.5] * len(c)), -5, 20), "DIFFERENCE")
+        cut(shard, prism(s, c + far, -5, 20), "INTERSECT"); cut(shard, prism(s, wedge(c, [slit * 0.7] * len(c)), -5, 20), "DIFFERENCE")
+        shard.location = (0.12, 0.10, -0.55); shard.rotation_euler = (math.radians(-1.3), math.radians(1.5), math.radians(-0.5))
+        if lit: rloft(s, w - 3, h - 3, 2, [(0, 0.7, 0), (0, 1.2, 0), (0.5, 1.25, 0)], [mat("bulb", (0, 0.1, 0.1), 0.5, emit=(0.80, 1.0, 1.0), power=6.0)], "bulb")
+    camera(s, w + 40, h + 40, 0, 0, ppu); render(s, name)
 
 if "knob" in WHAT:
-    for i in range(int(os.environ.get("VARIANTS", "4"))): knob(f"knob{i}", 25.4, 33.0, PPU or 6, 11 + i, (0.0, 0.9, 0.45, 0.2)[i])
-if "cutoff" in WHAT: knob("cutoff", 41.3, 38.0, PPU or 5, 31, 0.3)
-if "lever" in WHAT:
-    for n, h in ((2, 45.0), (3, 53.0), (4, 65.0)):
-        for i in range(n): lever(f"lever{n}_{i}", h, 2.0 * i / (n - 1) - 1.0, (h - 3.0) / 2 - 8.0, PPU or 6, 50 + n * 4 + i)
+    for i in range(int(os.environ.get("VARIANTS", "4"))):
+        for l in (0, 1): knob(f"knob{i}_{l}", 20.5, 16.5, PPU or 5, 11 + i, (0.0, 0.9, 0.45, -0.4)[i], bool(l))
+if "enc" in WHAT:
+    for l in (0, 1): encoder(f"enc_{l}", 27.0, 13.0, PPU or 5, 31, bool(l))
+if "cap" in WHAT:
+    for i in range(2):
+        for l in (0, 1): fadercap(f"cap{i}_{l}", 31.0, 17.0, 11.0, PPU or 6, 41 + i, bool(l))
+if "slot" in WHAT:
+    slot("slot", 9.0, 142.0, PPU or 4); slot("slots", 9.0, 104.0, PPU or 4)
 if "led" in WHAT:
     led("led0", False, PPU or 8); led("led1", True, PPU or 8)
 if "key" in WHAT:
-    key("key0", 52.0, 17.0, "", PPU or 6); key("key1", 52.0, 17.0, "lit", PPU or 6)
+    for l in (0, 1): key(f"key{l}", 38.0, 21.0, bool(l), PPU or 6)
+if "err" in WHAT:
+    for l in (0, 1): key(f"err{l}", 62.0, 46.0, bool(l), PPU or 5, 5.2, True)

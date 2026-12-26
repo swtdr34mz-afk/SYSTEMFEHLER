@@ -10,7 +10,7 @@ using namespace sf;
 
 namespace
 {
-juce::String pid(int part, int p) { return part == 0 ? juce::String(PARAMS[p].id) : "S_" + juce::String(PARAMS[p].id); }
+juce::String pid(int part, int p) { return part == 0 ? juce::String(PARAMS[p].id) : "L_" + juce::String(PARAMS[p].id); }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout SystemfehlerProcessor::createLayout()
@@ -20,7 +20,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SystemfehlerProcessor::creat
         for (int p = 0; p < NPARAM; p++) {
             const ParamDef &d = PARAMS[p];
             layout.add(std::make_unique<juce::AudioParameterInt>(
-                juce::ParameterID{pid(part, p), 1}, (part ? "Sub " : "") + juce::String(d.name), d.lo, d.hi, d.def,
+                juce::ParameterID{pid(part, p), 1}, (part ? "Lower " : "") + juce::String(d.name), d.lo, d.hi, d.def,
                 juce::AudioParameterIntAttributes().withStringFromValueFunction([p](int v, int) {
                     char t[32];
                     valueText(PARAMS[p], v, t, sizeof t);
@@ -53,7 +53,7 @@ SystemfehlerProcessor::SystemfehlerProcessor()
     welcome::firstRun("SYSTEMFEHLER", false);   /* (a new plugin: everyone gets the welcome card once) */
     loadUserPrograms();
     for (int part = 0; part < 2; part++)
-        applyProgram(part, FACTORY[part == 0 ? 0 : 2]);   /* (MAIN: INIT, SUB: the pad - SUB ON is heard right away) */
+        applyProgram(part, FACTORY[part == 0 ? 0 : 2]);   /* (UPPER: INIT, LOWER: the pad - DUAL is heard right away) */
     program[0] = 0;
     program[1] = 2;
 }
@@ -94,6 +94,19 @@ void SystemfehlerProcessor::command(Cmd c, int v)
     fifo.finishedWrite(n1);
 }
 
+int SystemfehlerProcessor::learnChord(int part)
+{
+    int n[8], k = 0;
+    for (int i = 0; i < 128 && k < 8; i++)
+        if (held[i].load() && (k == 0 || i - n[0] <= 24))
+            n[k++] = i;
+    if (k < 2)
+        return 0;
+    for (int i = 0; i < 8; i++)
+        setValue(part, P_CH1 + i, i < k ? n[i] - n[0] : CH_NONE);
+    return k;
+}
+
 /* ---------------------------------------------------------------- programs --- */
 const Program &SystemfehlerProcessor::storedProgram(int index) const
 {
@@ -114,7 +127,7 @@ void SystemfehlerProcessor::applyProgram(int part, const Program &p)
 
 void SystemfehlerProcessor::applyLayer(const Program &p)
 {
-    setGlobal(G_SUB, p.sub);
+    setGlobal(G_DUAL, p.sub);
     if (!p.sub)
         return;
     setGlobal(G_TYPE, p.type);
@@ -169,7 +182,7 @@ Program SystemfehlerProcessor::currentProgram(int part) const
     for (int i = 0; i < NPARAM; i++)
         p.p[i] = (int16_t)value(part, i);
     p.sub = 0;
-    if (part == 0 && gvalue(G_SUB)) {            /* MAIN carries the SUB timbre with it */
+    if (part == 0 && gvalue(G_DUAL)) {            /* UPPER carries the LOWER part with it */
         p.sub = 1;
         p.type = (int8_t)gvalue(G_TYPE);
         p.split = (int8_t)gvalue(G_SPLIT);
@@ -185,8 +198,8 @@ Program SystemfehlerProcessor::currentProgram(int part) const
 bool SystemfehlerProcessor::edited(int part) const
 {
     const Program &s = (part & 1) && bFromLayer ? layerB : storedProgram(program[part & 1]);
-    if (!(part & 1)) {                           /* MAIN: its SUB timbre's settings count too */
-        const int on = gvalue(G_SUB);
+    if (!(part & 1)) {                           /* UPPER: its LOWER part's settings count too */
+        const int on = gvalue(G_DUAL);
         if (on != s.sub || (on && (gvalue(G_TYPE) != s.type || gvalue(G_SPLIT) != s.split || gvalue(G_BALANCE) != s.balance)))
             return true;
     }
@@ -203,12 +216,12 @@ void SystemfehlerProcessor::programToXml(const Program &p, juce::XmlElement &x)
     x.setAttribute("name", juce::String(p.name));
     for (int i = 0; i < NPARAM; i++)
         x.setAttribute(PARAMS[i].id, p.p[i]);
-    x.setAttribute("sub", p.sub);
-    if (p.sub) {                                 /* the SUB timbre inside */
+    x.setAttribute("dual", p.sub);
+    if (p.sub) {                                 /* the LOWER part inside */
         x.setAttribute("type", p.type);
         x.setAttribute("split", p.split);
         x.setAttribute("balance", p.balance);
-        auto *bx = x.createNewChildElement("SUB");
+        auto *bx = x.createNewChildElement("LOWER");
         bx->setAttribute("name", juce::String(p.bName));
         for (int i = 0; i < NPARAM; i++)
             bx->setAttribute(PARAMS[i].id, p.b[i]);
@@ -221,10 +234,10 @@ bool SystemfehlerProcessor::programFromXml(const juce::XmlElement &x, Program &p
     std::snprintf(p.name, NAME_LEN, "%s", x.getStringAttribute("name", "Program").substring(0, NAME_LEN - 1).toRawUTF8());
     for (int i = 0; i < NPARAM; i++)   /* (a parameter the file lacks keeps the basic program's value) */
         p.p[i] = (int16_t)juce::jlimit(PARAMS[i].lo, PARAMS[i].hi, x.getIntAttribute(PARAMS[i].id, PARAMS[i].def));
-    auto *bx = x.getChildByName("SUB");
-    if (x.getIntAttribute("sub") != 0 && bx != nullptr) {
+    auto *bx = x.getChildByName("LOWER");
+    if (x.getIntAttribute("dual") != 0 && bx != nullptr) {
         p.sub = 1;
-        p.type = (int8_t)juce::jlimit(0, 2, x.getIntAttribute("type"));
+        p.type = (int8_t)juce::jlimit(0, 1, x.getIntAttribute("type"));
         p.split = (int8_t)juce::jlimit(24, 96, x.getIntAttribute("split", 60));
         p.balance = (int16_t)juce::jlimit(0, 127, x.getIntAttribute("balance", 64));
         std::snprintf(p.bName, NAME_LEN, "%s", bx->getStringAttribute("name", "Program").substring(0, NAME_LEN - 1).toRawUTF8());
@@ -288,7 +301,7 @@ void SystemfehlerProcessor::prepareToPlay(double sampleRate, int)
 
 void SystemfehlerProcessor::clearHeld()
 {
-    for (bool &h : held)
+    for (auto &h : held)
         h = false;
     nHeld = 0;
     for (int &c : mpeHeld)
@@ -416,7 +429,13 @@ void SystemfehlerProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce:
     if (n > pos)
         engine.render(L + pos, R + pos, n - pos);
     meter.store(engine.meter());
-    reduction.store(engine.reduction());
+    error.store(engine.errLevel());
+    for (int p = 0; p < 2; p++)
+        lfo[p].store(engine.lfoLight(p));
+    for (int v = 0; v < MAXV; v++) {
+        voice[v].store(engine.voiceLevel(v));
+        voicePart[v].store(engine.voicePart(v));
+    }
     int w = 0;
     const float *sb = engine.scope(w);
     for (int i = 0; i < NSCOPE; i++)

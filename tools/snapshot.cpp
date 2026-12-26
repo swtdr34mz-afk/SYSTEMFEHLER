@@ -12,15 +12,17 @@ int main(int argc, char **argv)
     const int page = argc > 3 ? std::atoi(argv[3]) : 0;
     SystemfehlerProcessor proc;
     juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("SYSTEMFEHLER").getChildFile("welcome.txt").replaceWithText("seen");
-    /* a chord held, so the display shows a wave and the meter moves */
-    proc.setCurrentProgram(1);
-    proc.setGlobal(sf::G_LFC, 1);
-    proc.setGlobal(sf::G_SUB, 1);
+    /* a chord held, so the display shows a wave and the voices' lamps burn. SF_PATCH, SF_SET (part-parameter=value,...) for other views */
+    proc.setCurrentProgram(juce::SystemStats::getEnvironmentVariable("SF_PATCH", "1").getIntValue());
+    for (auto &t : juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("SF_SET", ""), ",", ""))
+        for (int i = 0; i < sf::NPARAM; i++)
+            if (t.upToFirstOccurrenceOf("=", false, false) == sf::PARAMS[i].id)
+                proc.setValue(0, i, t.fromFirstOccurrenceOf("=", false, false).getIntValue());
     proc.setPlayConfigDetails(0, 2, 48000.0, 512);
     proc.prepareToPlay(48000.0, 512);
     juce::AudioBuffer<float> b(2, 512);
     juce::MidiBuffer m;
-    for (int n : {36, 48, 55})
+    for (int n : {48, 55, 60, 64})
         m.addEvent(juce::MidiMessage::noteOn(1, n, 0.9f), 0);
     for (int i = 0; i < 60; i++) {
         proc.processBlock(b, m);

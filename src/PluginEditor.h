@@ -1,11 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SYSTEMFEHLER) */
-/* The editor: SYSTEMFEHLER's front panel, drawn at 1960 x 676 and scaled to the window (drag the corner). The panel
- * follows the prologue-16's: three rows of controls from the MASTER column over the oscillators, the mixer, the
- * filter, the envelopes and the LFO to the effects and the L.F. COMP with its meter, thin lines between the sections;
- * below them the voice modes, the arpeggiator, the display with its PROGRAM EDIT pages, the programs. Black hairline
- * aluminium, narrow orange-red wooden cheeks, tall
- * black knobs without a scale, chrome levers, flat smoked keys, red light. */
+/* The editor: the front panel, drawn at W x H and scaled to the window (drag the corner). The panel follows the
+ * SYSTEM-8's sections, its two halves stood one above the other so that every control is large: LFO, OSC 1, OSC 2,
+ * OSC 3, MIXER and PITCH on top, FILTER, AMP, the effects, the lever's settings and ERROR below, and between them the
+ * strip with the arpeggiator, the display with its pages, the MODEL and the parts. */
 #pragma once
 #include "TipsText.h"
 #include "ManualText.h"
@@ -20,8 +18,8 @@ namespace swtdkeep { struct Face { juce::Image img; float scale = 0; }; }   /* t
 class SystemfehlerPanel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 1960, H = 676;
-    enum Page { PG_PLAY, PG_VOICE, PG_WHEEL, PG_LFO, PG_MULTI, PG_MODFX, PG_DELAY, PG_GLOBAL, NPAGES };
+    static constexpr int W = 1600, H = 1116;
+    enum Page { PG_PLAY, PG_PATCH, PG_KEYS, PG_CHORD, PG_GLOBAL, NPAGES };
     static constexpr int NCELLS = 8;
     explicit SystemfehlerPanel(SystemfehlerProcessor &);
     ~SystemfehlerPanel() override;
@@ -38,15 +36,18 @@ public:
     /* a control touched: its name and value on the display for a moment */
     void touch(const juce::String &label, juce::RangedAudioParameter *p);
     void message(const juce::String &m);
-    juce::String shown() const;                  /* (what the display's top line says now; empty: nothing touched) */
+    juce::String shown() const;                  /* (what the display's second line says now; empty: nothing touched) */
     juce::String textOf(juce::RangedAudioParameter *p) const;   /* a value in words */
-    juce::String multiName() const;
     void programMenu(juce::Rectangle<int> screen);
     void stepProgram(int d);
     void writeDialog();
     void setPage(int p);
     int page() const { return pageNow; }
     juce::RangedAudioParameter *cellParam(int i, juce::String &name) const;
+    /* has this control anything to do right now? (MODEL switches parts of the panel off: their lights go out) */
+    bool useful(int param) const;
+    double now() const { return clock; }         /* (seconds; stands still for the snapshots) */
+    float fault() const { return faultNow; }     /* how much ERROR is at work, 0..1 */
 
 private:
     void timerCallback() override;
@@ -59,26 +60,23 @@ private:
         float size;
         int icon = -1;                           /* a wave symbol instead of text */
         juce::Justification just = juce::Justification::centred;
-    };
-    struct Slot {
-        juce::Point<float> c;
-        float h;
+        int box = 0;                             /* 1: a frame round it, 2: printed the other way round */
     };
     std::vector<Legend> legends;
-    std::vector<Slot> slots;
+    std::vector<juce::Point<float>> slots;
     std::vector<juce::Line<float>> lines;        /* the print between the sections */
+    std::vector<juce::Point<float>> dots;        /* the scales' ends */
+    std::vector<juce::Path> drawn;               /* (the envelopes' pictures) */
     std::vector<szoom::Section> sections;
-    std::vector<juce::Rectangle<float>> keyRows;
-    juce::Rectangle<float> vu;
 
     juce::String shownLabel, shownValue, msg;
     swtd::ParamWatch watch;                      /* (MIDI learn, host automation: shown as if turned by hand) */
-    double shownAt = -10.0;
+    double shownAt = -10.0, clock = 0.0;
+    float faultNow = 0.0f;
     int pageNow = PG_PLAY;
     sfui::Look look;
     std::vector<std::unique_ptr<juce::Component>> comps;
     std::vector<Live *> live;
-    std::vector<juce::Component *> cells;
     juce::Image background;
     juce::SharedResourcePointer<swtdkeep::Face> keptFace;
     bool keptTried = false;

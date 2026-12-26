@@ -59,9 +59,13 @@ public:
     /* the panel's commands to the engine (any thread; done at the next block) */
     enum Cmd { C_PANIC };
     void command(Cmd c, int v = 0);
+    /* CHORD MEMORY: the keys held now become the part's chord (over the lowest); how many, 0: fewer than two held */
+    int learnChord(int part);
 
     /* what the engine shows */
-    std::atomic<float> meter{0.0f}, reduction{0.0f}, hostBpm{0.0f};   /* (hostBpm 0: no host tempo, TEMPO counts) */
+    std::atomic<float> meter{0.0f}, error{0.0f}, hostBpm{0.0f};   /* (hostBpm 0: no host tempo, TEMPO counts) */
+    std::atomic<float> lfo[2] = {}, voice[sf::MAXV] = {};   /* the RATE lamps, the voices' lamps */
+    std::atomic<int> voicePart[sf::MAXV] = {};
     std::atomic<float> scope[sf::NSCOPE] = {};   /* (the last of the sound, for the display) */
     std::atomic<int> scopeW{0};
     std::atomic<float> uiScale{0.9f};
@@ -88,7 +92,7 @@ private:
     int sentG[sf::NGLOBAL] = {};
     bool sentAny = false;
     int program[2] = {0, 0};
-    bool held[128] = {};
+    std::atomic<bool> held[128] = {};
     int nHeld = 0;
     int mpeHeld[17] = {}, mpeRpn[17][2] = {};
     mutable juce::SpinLock progLock;
@@ -100,7 +104,7 @@ private:
     void handleMidi(const juce::MidiMessage &m);
     void clearHeld();
     void applyProgram(int part, const sf::Program &p);
-    void applyLayer(const sf::Program &p);    /* a program loaded into MAIN: its SUB timbre, type, split and balance with it */
+    void applyLayer(const sf::Program &p);    /* a patch loaded into UPPER: its LOWER part, type, split and balance with it */
     bool bFromLayer = false;                    /* B came with A's layer/split program (compare edits with layerB) */
     sf::Program layerB;
     const sf::Program &storedProgram(int index) const;
