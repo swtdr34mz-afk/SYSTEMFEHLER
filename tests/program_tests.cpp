@@ -94,7 +94,7 @@ int main()
         const float R1 = 164, R2 = 288, R3 = 412, S1 = 546, S2 = 656, R4 = 806, R5 = 930, R6 = 1054;
         for (auto *c : ed->getChildren())        /* "?" and Ko-fi sit in the head from the first moment, before any resize */
             if (dynamic_cast<swtd::HelpButton *>(c) != nullptr || dynamic_cast<swtd::KofiButton *>(c) != nullptr)
-                CHECK(std::abs((float)c->getBounds().getCentreX() - 1432.0f * s) < 40.0f * s && std::abs((float)c->getBounds().getCentreY() - 39.0f * s) < 4.0f, "a help button at %d %d", c->getBounds().getCentreX(), c->getBounds().getCentreY());
+                CHECK(std::abs((float)c->getBounds().getCentreX() - 1421.0f * s) < 40.0f * s && std::abs((float)c->getBounds().getCentreY() - 39.0f * s) < 4.0f, "a help button at %d %d", c->getBounds().getCentreX(), c->getBounds().getCentreY());
         auto press = [&](float x, float y, float dy) {
             const juce::Point<float> at(x * s, y * s);
             auto *c = ed->getComponentAt(at);

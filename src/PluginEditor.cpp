@@ -21,7 +21,7 @@ constexpr float TU = 91.0f, R1 = 164.0f, R2 = 288.0f, R3 = 412.0f, D1 = 474.0f, 
 constexpr float SLY = 123.0f, TRAVEL = 118.0f;   /* a slider's middle under its section's second row's knobs; its cap's way */
 constexpr float SEL0 = -1.66f, SEL1 = 1.66f;     /* a six-way switch's first and last place */
 constexpr float KNOB0 = -2.36f, KNOB1 = 2.36f;
-constexpr float HELPX = 1432.0f, HELPY = 39.0f, HELPD = 38.0f;   /* "?" and Ko-fi: the pair's middle, in the head's right */
+constexpr float HELPX = 1421.0f, HELPY = 39.0f, HELPD = 38.0f;   /* "?" and Ko-fi: the pair's middle, in the head's right */
 inline float cx(float i) { return X0 + COL * (i + 0.5f); }
 
 bool hostMenu(juce::Component &c, const juce::MouseEvent &e, juce::RangedAudioParameter *p)
@@ -173,7 +173,7 @@ class Encoder : public Mover
 {
 public:
     using Mover::Mover;
-    void paint(juce::Graphics &g) override { drawEncoder(g, middle(), KE, lit); }
+    void paint(juce::Graphics &g) override { drawEncoder(g, middle(), KE, seed, lit); }
     bool hitTest(int x, int y) override { return middle().getDistanceFrom({(float)x, (float)y}) <= KE * 1.22f; }
     void mouseUp(const juce::MouseEvent &e) override
     {
@@ -582,14 +582,18 @@ public:
         menu = hostMenu(*this, e, prm);
         if (menu || !prm)
             return;
-        start = prm->getValue();
-        held = prm;
-        swtd::gestureBegin(prm);
+        start = prm->getValue();             /* (the gesture opens with the first movement: a plain click has one of its own) */
     }
     void mouseDrag(const juce::MouseEvent &e) override
     {
         auto *p = dynamic_cast<juce::AudioParameterInt *>(prm);
-        if (menu || !p || p != held)
+        if (menu || !p || !e.mouseWasDraggedSinceMouseDown())
+            return;
+        if (held == nullptr) {
+            held = p;
+            swtd::gestureBegin(p);
+        }
+        if (held != p)
             return;
         const auto rg = p->getRange();
         const int n = rg.getEnd() - rg.getStart();
@@ -737,6 +741,7 @@ bool Panel::useful(int i) const
     case P_O1_COLOR: case P_O1_MOD: return m == MD_SECHSER || proc.value(part, P_O1_WAVE) == WA_PWM;
     case P_O2_COLOR: case P_O2_MOD: return m == MD_ACHTER && proc.value(part, P_O2_WAVE) == WA_PWM;
     case P_O1_WAVE: case P_O2_WAVE: case P_O2_OCT: case P_O2_COARSE: case P_O2_FINE: case P_O1_XMOD: return m == MD_ACHTER;
+    case P_O2_RING: case P_O2_SYNC: return m == MD_ACHTER;
     case P_PE_A: case P_PE_D: return m == MD_SECHSER;
     default: return true;
     }
@@ -1383,6 +1388,8 @@ void Panel::paint(juce::Graphics &g)
 
 void Panel::timerCallback()
 {
+    if (onTick)
+        onTick();
     clock = juce::Time::getMillisecondCounterHiRes() * 0.001;
     faultNow = proc.error.load();
     for (auto *l : live)
@@ -1420,6 +1427,12 @@ SystemfehlerEditor::SystemfehlerEditor(SystemfehlerProcessor &p) : AudioProcesso
     help.withManual(kManual, "SYSTEMFEHLER");
     addAndMakeVisible(help);
     placeHelp();
+    panel.onTick = [this] {                      /* zoomed, "?" and Ko-fi would lie on somebody else's knob: they step aside */
+        if (const bool show = zoom.zoomedSection() < 0; show != help.isVisible()) {
+            help.setVisible(show);
+            placeHelp();
+        }
+    };
     swtd::fitToScreen(*this);
     tips.setFinder([](juce::Component &c, juce::Point<int>) -> swtd::Found {
         if (auto *k = dynamic_cast<Mover *>(&c))

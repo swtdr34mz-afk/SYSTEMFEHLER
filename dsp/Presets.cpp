@@ -39,7 +39,7 @@ void makeFactory()
         {P_F_VAR, FV_SECHSER}, {P_F_TYPE, FT_LP24}, {P_CUTOFF, 520}, {P_RESO, 150}, {P_F_ENV, 130}, {P_F_KEY, 230}, {P_HPF, 190},
         {P_FA, 700}, {P_FD, 760}, {P_FS, 620}, {P_FR, 700}, {P_AA, 610}, {P_AD, 700}, {P_AS, 930}, {P_AR, 660}, {P_A_VEL, 160}, {P_LEVEL, 940},
         {P_MS_PITCH, 0}, {P_MS_FILT, 380}, {P_AT_FILT, 300},
-        {P_DC_TYPE, DC_CH2}, {P_DC_TIME, 420}, {P_DC_LEVEL, 640}, {P_RV_TYPE, 3}, {P_RV_TIME, 470}, {P_RV_LEVEL, 330}, {P_COND, 200}, {P_ERR_AMT, 420}});
+        {P_DC_TYPE, DC_CH2}, {P_DC_TIME, 420}, {P_DC_LEVEL, 640}, {P_RV_TYPE, 3}, {P_RV_TIME, 470}, {P_RV_LEVEL, 330}, {P_RV_PRE, 30}, {P_COND, 200}, {P_ERR_AMT, 420}});
     /* a bass that talks back: the shaken saw against a square an octave down, the sub below both, the driven filter at
        18 dB biting with the key, a light overdrive; legato keys slide */
     make(FACTORY[3], "SIGNATURE Bass", {

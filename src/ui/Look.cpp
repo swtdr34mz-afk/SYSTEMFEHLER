@@ -109,6 +109,10 @@ static const juce::Image &part(const juce::String &name, float pixels)
             }
             v.push_back(half);
         }
+#if !JUCE_WINDOWS
+        for (auto &i : v)                        /* (finished: from here on they are only drawn. On Windows the window is drawn in software, see SwtdPicture.h) */
+            i = NativeImageType().convert(i);
+#endif
     }
     size_t k = 0;
     while (k + 1 < v.size() && (float)v[k + 1].getWidth() >= pixels * 0.92f)
@@ -195,13 +199,13 @@ void drawKnob(juce::Graphics &g, juce::Point<float> c, float R, int seed, bool l
     g.fillPath(p);
 }
 
-void drawEncoder(juce::Graphics &g, juce::Point<float> c, float R, bool lit)
+void drawEncoder(juce::Graphics &g, juce::Point<float> c, float R, int seed, bool lit)
 {
     using namespace juce;
     if (lit)
         halo(g, c, R * 1.2f, R * 1.95f, 0.21f);
     drawPart(g, lit ? "enc_1" : "enc_0", Rectangle<float>(R * ENC_PIC, R * ENC_PIC).withCentre(c.translated(R * 0.30f, R * 0.30f)));
-    capWear(g, c, R * 0.86f, (int)c.x);
+    capWear(g, c, R * 0.86f, seed * 7 + 3);
 }
 
 /* ----------------------------------------------------------------------------- the sliders --- */

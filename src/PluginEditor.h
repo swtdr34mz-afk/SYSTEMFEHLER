@@ -18,6 +18,7 @@ namespace swtdkeep { struct Face { juce::Image img; float scale = 0; }; }   /* t
 class SystemfehlerPanel : public juce::Component, private juce::Timer
 {
 public:
+    std::function<void()> onTick;                /* (the editor's, 30 times a second) */
     static constexpr int W = 1600, H = 1116;
     enum Page { PG_PLAY, PG_PATCH, PG_KEYS, PG_CHORD, PG_GLOBAL, NPAGES };
     static constexpr int NCELLS = 8;

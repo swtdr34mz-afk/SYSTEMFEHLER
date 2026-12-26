@@ -289,11 +289,11 @@ struct ReverbFx {
     float sr = 48000, lv = 0, tm = 0.5f, hp = 0, ph = 0, md = 0, pre = 0.01f;
     int now = 2;
     float swap = 1.0f;
-    struct Kind { float size, t0, t1, damp, pre, hp, mod, wet; };
+    struct Kind { float size, t0, t1, damp, hp, mod, wet; };
     static const Kind &kind(int i)
     {
-        static const Kind K[6] = {{0.42f, 0.10f, 0.9f, 8200, 0.001f, 130, 0, 1.45f}, {0.62f, 0.20f, 2.4f, 6400, 0.004f, 120, 0, 1.15f}, {1.30f, 0.6f, 8.0f, 6800, 0.012f, 90, 0, 1.0f},
-            {1.75f, 1.2f, 16.0f, 4600, 0.026f, 90, 0, 1.0f}, {1.0f, 0.35f, 6.0f, 9800, 0.002f, 150, 0, 1.0f}, {1.55f, 1.0f, 14.0f, 5400, 0.016f, 110, 1, 1.0f}};
+        static const Kind K[6] = {{0.42f, 0.10f, 0.9f, 8200, 130, 0, 1.45f}, {0.62f, 0.20f, 2.4f, 6400, 120, 0, 1.15f}, {1.30f, 0.6f, 8.0f, 6800, 90, 0, 1.0f},
+            {1.75f, 1.2f, 16.0f, 4600, 90, 0, 1.0f}, {1.0f, 0.35f, 6.0f, 9800, 150, 0, 1.0f}, {1.55f, 1.0f, 14.0f, 5400, 110, 1, 1.0f}};
         return K[i % 6];
     }
     void prepare(float r)
@@ -331,7 +331,7 @@ struct ReverbFx {
             swap = minf(swap + (float)n / (0.05f * sr), 1.0f);
         const Kind &K = kind(now);
         const float kw = 1.0f - std::exp(-1.0f / (0.03f * sr)), rhk = 1.0f - std::exp(-2.0f * PI * K.hp / sr);
-        const float pd = clampf(K.pre + preMs * 0.0007f, 0.0f, 0.095f);
+        const float pd = clampf(preMs * 0.001f, 0.001f, 0.1f);
         for (int i = 0; i < n; i++) {
             lv += (level - lv) * kw;
             tm += (time - tm) * kw;

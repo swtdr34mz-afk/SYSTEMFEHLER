@@ -102,7 +102,7 @@ private:
         int pnote = -1, pkey = -1, pslot = 0;
         float pvel = 0.0f;
         bool pend = false;
-        float mbend = 0.0f, mpress = 0.0f, mslide = 0.0f;
+        float mbend = 0.0f, mpress = 0.0f, mslide = 0.0f, slide0 = 0.0f;
         /* ERROR */
         int er = 0;
         float ert = 0, erl = 0, erv = 0, ernext = 0.4f, erp = 0, era = 1, erc = 0, ercut = 0, crc = 0, crh = 0, crl = 0;

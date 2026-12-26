@@ -37,7 +37,7 @@ public:
 /* a knob: c the middle of its cap, R the grip's radius; a: the pointer's angle. Its picture is KNOB_PIC R wide */
 constexpr float KNOB_PIC = 4.4f, KNOB_RING = 1.30f, ENC_PIC = 4.2f;
 void drawKnob(juce::Graphics &, juce::Point<float> c, float R, int seed, bool lit, float a);
-void drawEncoder(juce::Graphics &, juce::Point<float> c, float R, bool lit);
+void drawEncoder(juce::Graphics &, juce::Point<float> c, float R, int seed, bool lit);
 /* a slider's slot (printed with the panel) and its cap */
 constexpr float SLOT_W = 9.0f, SLOT_H = 142.0f, CAP_W = 31.0f, CAP_H = 17.0f;
 void drawSlot(juce::Graphics &, juce::Point<float> c);

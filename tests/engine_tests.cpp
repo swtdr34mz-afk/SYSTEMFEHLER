@@ -475,6 +475,39 @@ int main()
         }
         CHECK(hi / lo < 2.6, "the factory's levels are %.1f apart", hi / lo);
     }
+    { /* MPE's slide moves the cutoff from where the finger came down: up opens, down closes, a resting 64 changes nothing */
+        auto bright = [](float before, float after) {
+            Run r;
+            r.e->setProgram(0, FACTORY[0]);
+            r.e->setParam(0, P_CUTOFF, 420);
+            r.e->setMpe(true);
+            r.e->mpeSlide(2, before);
+            r.e->noteChannel(2);
+            r.e->noteOn(48, 0.8f);
+            r.e->noteChannel(0);
+            r.go(0.1f);
+            r.e->mpeSlide(2, after);
+            r.go(0.2f);
+            r.go(0.4f);                          /* (what it leaves in L) */
+            return above(r.L, 1200.0) / (rmsOf(r.L) + 1e-9);
+        };
+        const double z = bright(0.0f, 0.0f), rest = bright(0.5f, 0.5f), up = bright(0.5f, 1.0f), down = bright(0.5f, 0.0f);
+        CHECK(std::fabs(rest / z - 1.0) < 0.1 && up > rest * 1.3 && down < rest * 0.8, "slide: %.3f, resting at the middle %.3f, up %.3f, down %.3f", z, rest, up, down);
+    }
+    { /* PRE DELAY's milliseconds are milliseconds */
+        auto onset = [](float ms) {
+            ReverbFx f;
+            f.prepare(48000.0f);
+            std::vector<float> L(48000, 0.0f), R(48000, 0.0f);
+            for (int i = 0; i < 24000; i += 64) f.run(&L[(size_t)i], &R[(size_t)i], 64, 4, 0.4f, 0.8f, ms);
+            for (int i = 24000; i < 24048; i++) L[(size_t)i] = R[(size_t)i] = i & 1 ? 0.8f : 0.5f;
+            for (int i = 24000; i + 64 <= 48000; i += 64) f.run(&L[(size_t)i], &R[(size_t)i], 64, 4, 0.4f, 0.8f, ms);
+            for (int i = 24100; i < 48000; i++) if (std::fabs(L[(size_t)i]) + std::fabs(R[(size_t)i]) > 2e-3f) return (float)(i - 24000) / 48.0f;
+            return -1.0f;
+        };
+        const float a = onset(20.0f), b = onset(90.0f);
+        CHECK(std::fabs(b - a - 70.0f) < 4.0f && a >= 20.0f && a < 45.0f, "pre delay 20: %.1f ms, 90: %.1f ms", a, b);
+    }
     { /* the worst a player can do: random patches, notes, wheels at three rates; finite, bounded, silent in the end */
         uint32_t s = 12345;
         for (int run = 0; run < 90; run++) {

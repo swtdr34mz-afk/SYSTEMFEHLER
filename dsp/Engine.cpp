@@ -441,6 +441,7 @@ void Engine::startVoice(Voice &v, int key, int note, float vel, bool retrig, boo
     v.note = note;
     v.vel = vel;
     v.ch = noteCh;
+    v.slide0 = chSlide[v.ch];                    /* (MPE's slide counts from where the finger came down: CUTOFF stays the knob's) */
     v.t = (float)note;
     const int lp = std::min(v.slot, MAXV - 1);
     if (Q[P_PORTA] > 0 && anyPitch[v.part] && (!Q[P_LEGATO] || (legato && parts[v.part].n > 1))) {
@@ -758,7 +759,7 @@ void Engine::voiceChunk(Voice &v, float *Lo, float *Ro)
     if (mpe && v.ch >= 2) {
         v.mbend = chBend[v.ch];
         v.mpress = chPress[v.ch];
-        v.mslide = chSlide[v.ch];
+        v.mslide = chSlide[v.ch] - v.slide0;
     } else
         v.mbend = v.mpress = v.mslide = 0.0f;
     float det = 0.0f, lvl = 1.0f;
