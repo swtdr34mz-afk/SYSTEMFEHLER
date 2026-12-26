@@ -3,7 +3,7 @@
   "plugin": "SYSTEMFEHLER",
   "shelf": "SYNTH",
   "kind": "synth",
-  "tile": { "code": "SYS", "name": "SYSTEM FEHLER", "body": "#212326", "accent": "#1fc8f0" },
+  "tile": { "code": "SYS", "name": "SYSTEM FEHLER", "body": "#3b3d41", "accent": "#1fc8f0" },
   "pitch": "mpe",
   "tip": {
     "text": "Hold a chord, press ERROR and wait for the voices to slip. Then turn COLOR.",

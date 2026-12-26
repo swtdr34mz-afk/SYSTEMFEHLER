@@ -54,6 +54,8 @@ void drawLegend(juce::Graphics &, const juce::String &, juce::Rectangle<float>, 
 void drawWordmark(juce::Graphics &, juce::Rectangle<float> r, const juce::String &name);
 void drawTag(juce::Graphics &, juce::Rectangle<float> r, juce::Colour c = col::legend);
 /* the metal, its few years of use, a screw, a cheek (sc: the pixels a panel unit) */
+/* a plate of ground steel, milled to size: its long edges broken, a screw's width from the next one */
+void drawPlate(juce::Graphics &, juce::Rectangle<float> r, float sc, int seed);
 void drawPanelFace(juce::Graphics &, juce::Rectangle<float> r, float sc, int seed);
 void drawDust(juce::Graphics &, juce::Rectangle<float> area, const std::vector<juce::Rectangle<float>> &keepOut, const std::vector<juce::Rectangle<float>> &print, int grains, int fibres, int seed);
 void drawWear(juce::Graphics &, juce::Rectangle<float> r, float px, int seed);

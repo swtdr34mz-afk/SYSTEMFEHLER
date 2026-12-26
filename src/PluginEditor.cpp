@@ -1167,7 +1167,7 @@ void Panel::build()
                         auto *l = add<LedList>(*this, P(p), tip, names);
                         l->rowH = rowH;
                         l->useful = use(p);
-                        l->setBounds(juce::Rectangle<float>(w - 1.0f, rowH * (float)names.size() + 2.0f).withCentre({x + 1.0f, y + (names.size() > 6 ? 66.0f : 63.0f)}).toNearestInt());
+                        l->setBounds(juce::Rectangle<float>(w - 1.0f, rowH * (float)names.size() + 2.0f).withCentre({x + 1.0f, y + (names.size() > 6 ? 63.5f : 63.0f)}).toNearestInt());
                         for (int i = 0; i < names.size(); i++)
                             spots.push_back({juce::String(tip) + " #" + juce::String(i), l->item(i).getCentre() + l->getPosition().toFloat()});
                     }};
@@ -1244,7 +1244,7 @@ void Panel::build()
         legend(lbl, x, ey + 238.0f, LT);
     };
     {
-        const float xp = EX, xf = EX + 94.0f, xa = EX + 250.0f, w4 = 4.0f * FW + 14.0f;
+        const float w4 = 4.0f * FW + 10.0f, xp = EX, xa = X1 - w4, xf = xa - 20.0f - w4;
         heading("PITCH", xp, xp + 74.0f, ey, 246.0f);
         heading("FILTER ENV", xf, xf + w4, ey, 246.0f);
         heading("AMP ENV", xa, xa + w4, ey, 246.0f);
@@ -1404,15 +1404,12 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     for (float x : {CHEEK * 0.5f, (float)W - CHEEK * 0.5f})
         for (float y : {34.0f, (float)H * 0.5f, (float)H - 34.0f})
             drawScrew(g, {x, y}, 5.6f);
-    drawWear(g, sheet.reduced(4.0f, 8.0f), 1.0f / jmax(1.0f, sc), 4242);
-
-    /* the strip: a shallow step down, its edge catching the lamp */
-    g.setColour(Colours::black.withAlpha(0.55f));
-    g.fillRect(sheet.getX(), STRIP - 1.6f, sheet.getWidth(), 1.6f);
-    g.setColour(Colours::white.withAlpha(0.13f));
-    g.fillRect(sheet.getX(), STRIP, sheet.getWidth(), 0.9f);
-    g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.30f), 0.0f, STRIP + 1.0f, Colours::black.withAlpha(0.16f), 0.0f, (float)H, false));
-    g.fillRect(sheet.withTop(STRIP + 0.9f));
+    /* every section a plate of its own, the strip below them one long one */
+    int n = 0;
+    for (auto &h : heads)
+        drawPlate(g, h.r.expanded(7.5f, 0.0f).withTop(h.r.getY() - 6.5f).withBottom(h.r.getBottom() > 490.0f ? STRIP - 9.0f : h.r.getBottom() - 0.5f), sc, 900 + 37 * n++);
+    drawPlate(g, Rectangle<float>::leftTopRightBottom(X0 - 7.5f, STRIP + 1.0f, X1 + 7.5f, (float)H - 4.5f), sc, 77);
+    drawWear(g, sheet.reduced(14.0f, 9.0f), 1.0f / jmax(1.0f, sc), 4242);
 
     /* the print */
     for (auto &h : heads) {

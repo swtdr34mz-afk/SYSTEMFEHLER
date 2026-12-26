@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """SYSTEMFEHLER's parts as real objects: modelled here, lit by one studio lamp at the upper left, rendered with Blender's Cycles.
-   pip install bpy;  python3 render_parts.py OUTDIR [knob|enc|cap|slot|led|key|err ...]
+   pip install bpy;  python3 render_parts.py OUTDIR [knob|cap|slot|led|key|err ...]
    Lengths are panel units. The camera looks down on the panel, tilted a little (TILT) so that a tall part shows a sliver
    of its body behind the cap; the picture is stretched by 1/cos so that round stays round. Every part that can light up
    is rendered dark and lit: the light is really in it, and falls on what stands beside it."""
 import bpy, math, sys, os, random
 from mathutils import Vector
-OUT = sys.argv[1]; WHAT = sys.argv[2:] or ["knob", "enc", "cap", "slot", "led", "key", "err"]
+OUT = sys.argv[1]; WHAT = sys.argv[2:] or ["knob", "cap", "slot", "led", "key", "err"]
 CY = (0.020, 0.60, 0.88)                                              # the one light: cyan
 TILT = math.radians(-3)
 PPU = float(os.environ.get("PPU", "0"))
@@ -148,29 +148,30 @@ def ring(s, r0, r1, z, lit, power=1.0):
     mid = (r0 + r1) / 2
     lathe(s, [(r1 + 1.1, 0.05, 2), (r1 + 0.1, 0.10, 0), (r1 - 0.2, z * 0.85, 0), (mid + 0.5, z, 1), (mid - 0.5, z, 0), (r0 + 0.2, z * 0.85, 0), (r0, 0.2, 2), (r0 - 2.5, 0.1, 2)], [m, hot, lip], 200)
 
-def knob(name, R, H, ppu, seed, cool, lit):
-    s = reset(); s.cycles.seed = seed; catcher(s)
-    ring(s, R * 1.13, R * 1.265, 1.3, lit)
-    side = mat("side", (0.0085, 0.0086, 0.0092), 0.40, 0.0, 0.5, bump=0.10, bscale=2.2, rvar=0.10)
-    cap = soft("cap", (0.020 + 0.003 * cool, 0.0205 + 0.003 * cool, 0.022 + 0.004 * cool), 0.50 - 0.06 * cool)
-    rim = mat("rim", (0.030, 0.031, 0.034), 0.26, 0.0, 0.6, rvar=0.06)
-    d = 0.062 * R
-    prof = [(R * 1.05, 0.3, d * 0.2, 0), (R * 1.045, 1.6, d, 0), (R * 1.0, H * 0.86, d, 0), (R * 0.975, H * 0.93, d * 0.75, 0), (R * 0.90, H * 0.955, 0, 2),
-            (R * 0.862, H * 0.985, 0, 2), (R * 0.845, H, 0, 2), (R * 0.815, H - 0.02, 0, 2), (R * 0.79, H - 0.32, 0, 1), (R * 0.55, H - 0.72, 0, 1), (R * 0.28, H - 0.95, 0, 1), (0.001, H - 1.0, 0, 1)]
-    o = ribbed(s, prof, 44, [side, cap, rim]); o.rotation_euler[2] = seed * 1.7
-    camera(s, R * 4.4, R * 4.4, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
+def spun(name, col, rough=0.27, rings=1.5, bump=0.16):
+    """a face turned on the lathe in anodised metal: the light stands on it as a fan"""
+    m = mat(name, col, rough, 1.0, aniso=0.92); nt = m.node_tree; p = nt.nodes["Principled BSDF"]
+    g = nt.nodes.new("ShaderNodeTangent"); g.direction_type = "RADIAL"; g.axis = "Z"; nt.links.new(g.outputs[0], p.inputs["Tangent"])
+    t = nt.nodes.new("ShaderNodeTexCoord"); w = nt.nodes.new("ShaderNodeTexWave"); w.wave_type = "RINGS"; w.rings_direction = "Z"
+    w.inputs["Scale"].default_value = rings; w.inputs["Distortion"].default_value = 0.9; w.inputs["Detail"].default_value = 3
+    nt.links.new(t.outputs["Object"], w.inputs["Vector"]); b = nt.nodes.new("ShaderNodeBump"); b.inputs["Strength"].default_value = bump; b.inputs["Distance"].default_value = 0.1
+    nt.links.new(w.outputs[1], b.inputs["Height"]); nt.links.new(b.outputs[0], p.inputs["Normal"]); return m
 
-def encoder(name, R, H, ppu, seed, lit):
-    """VARIATION: an endless knob, wide and low, its top a bowl for a fingertip"""
+def knob(name, R, H, ppu, seed, cool, lit):
+    """milled from the solid: a fluted grip, a polished chamfer, a spun face set a little lower"""
     s = reset(); s.cycles.seed = seed; catcher(s)
-    ring(s, R * 1.09, R * 1.195, 1.3, lit)
-    side = mat("side", (0.010, 0.0102, 0.011), 0.36, 0.0, 0.5, bump=0.06, bscale=2.0)
-    bowl = soft("bowl", (0.026, 0.0265, 0.029), 0.40, 0.18)
-    rim = mat("rim", (0.10, 0.105, 0.11), 0.24, 0.9, rvar=0.05)
-    pts = [(R * 1.03, 0.3, 0), (R * 1.02, H * 0.55, 0), (R * 0.985, H * 0.88, 2), (R * 0.95, H * 0.985, 2), (R * 0.925, H, 1)]
-    pts += [(R * 0.90 * math.cos(k * math.pi / 2 / 16), H - 0.1 - 3.6 * math.sin(k * math.pi / 2 / 16) ** 1.3, 1) for k in range(16)] + [(0.001, H - 3.7, 1)]
-    lathe(s, pts, [side, bowl, rim], 256)
-    camera(s, R * 4.2, R * 4.2, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
+    area = bpy.data.lights.new("strip", "AREA"); area.shape = "RECTANGLE"; area.size = 46; area.size_y = 520; area.energy = 1.5e6; area.color = (1.0, 0.99, 0.97)
+    o = bpy.data.objects.new("strip", area); s.collection.objects.link(o); o.location = (-330, 330, 560); o.rotation_euler = (Vector((0, 0, 0)) - Vector(o.location)).to_track_quat("-Z", "Y").to_euler()
+    ring(s, R * 1.13, R * 1.265, 1.3, lit)
+    k = 1.0 + 0.10 * cool
+    side = mat("side", (0.040 * k, 0.0415 * k, 0.046 * k), 0.34, 1.0, bump=0.05, bscale=2.2, rvar=0.08)
+    face = spun("face", (0.047 * k, 0.049 * k, 0.054 * k), 0.29 + 0.03 * cool)
+    edge = spun("edge", (0.46, 0.475, 0.50), 0.17, 2.0, 0.05)
+    d = 0.105 * R
+    prof = [(R * 1.05, 0.3, 0, 0), (R * 1.045, 1.5, 0, 0), (R * 1.03, 2.2, 0, 0), (R * 1.02, 3.0, d, 0), (R * 1.0, H * 0.80, d, 0), (R * 0.995, H * 0.87, d * 0.35, 0), (R * 0.985, H * 0.90, 0, 2),
+            (R * 0.90, H * 0.985, 0, 2), (R * 0.885, H, 0, 2), (R * 0.855, H, 0, 2), (R * 0.84, H - 0.5, 0, 1), (R * 0.60, H - 0.72, 0, 1), (R * 0.30, H - 0.86, 0, 1), (0.02, H - 0.9, 0, 1)]
+    o = ribbed(s, prof, 30, [side, face, edge], 600); o.rotation_euler[2] = seed * 1.7
+    camera(s, R * 4.4, R * 4.4, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
 
 def box(s, w, h, z0, z1, bev, m, loc=(0, 0), seg=5):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(loc[0], loc[1], (z0 + z1) / 2)); o = bpy.context.object; o.scale = (w, h, z1 - z0)
@@ -181,7 +182,7 @@ def box(s, w, h, z0, z1, bev, m, loc=(0, 0), seg=5):
 def fadercap(name, w, h, H, ppu, seed, lit):
     """a slider's cap: two flanks rising to a ridge, a rod of acrylic let in along it"""
     s = reset(); s.cycles.seed = seed; catcher(s)
-    body = soft("body", (0.018, 0.0185, 0.0205), 0.46, 0.28)
+    body = mat("body", (0.115, 0.119, 0.129), 0.33, 1.0, bump=0.22, bscale=1.6, rvar=0.05, stretch=(0.05, 1.6, 1.6))   # brushed along its length
     prof = [(-0.5, 0.0), (-0.5, 0.42), (-0.44, 0.56), (-0.20, 0.80), (-0.13, 1.0), (0.13, 1.0), (0.20, 0.80), (0.44, 0.56), (0.5, 0.42), (0.5, 0.0)]
     v, f = [], []; n = len(prof)
     for x in (-w / 2, w / 2):
@@ -306,13 +307,11 @@ def key(name, w, h, lit, ppu, tall=3.6, broken=False):
 if "knob" in WHAT:
     for i in range(int(os.environ.get("VARIANTS", "4"))):
         for l in (0, 1): knob(f"knob{i}_{l}", 20.5, 16.5, PPU or 5, 11 + i, (0.0, 0.9, 0.45, -0.4)[i], bool(l))
-if "enc" in WHAT:
-    for l in (0, 1): encoder(f"enc_{l}", 27.0, 13.0, PPU or 5, 31, bool(l))
 if "cap" in WHAT:
     for i in range(2):
         for l in (0, 1): fadercap(f"cap{i}_{l}", 31.0, 17.0, 11.0, PPU or 6, 41 + i, bool(l))
 if "slot" in WHAT:
-    slot("slot", 9.0, 142.0, PPU or 4); slot("slots", 9.0, 104.0, PPU or 4)
+    slot("slot", 9.0, 142.0, PPU or 4)
 if "led" in WHAT:
     led("led0", False, PPU or 8); led("led1", True, PPU or 8)
 if "key" in WHAT:

@@ -5,8 +5,9 @@ Erste komplette Version nach Vorbild des Roland SYSTEM-8 (Handbücher: Reference
 JUNO-106-Entsprechungen). Lokal grün unter Linux: Engine-, Programm-, Standard-Test, KnobTest, pluginval 8, ASan/UBSan (Engine).
 
 - `dsp/` Engine ohne JUCE: `Osc.h` (24 Wellen), `Filter.h` (8 Filter), `Fx.h`, `Engine.*`, `Params.*` (IDs nach dem Release nie ändern)
-- **Panel: Format von PROBLEM 6 (1560 x 640), eigener Look (Entscheidung 26.12.2026)**: schwarz gebürstet, cyaner Lichtring um jeden Regler, lange
-  Fader für die Hüllkurven, Alu-Wangen. Nie quadratisch, keine Teile oder Optik aus PROBLEM 6. Kein 1:1-Nachbau des Roland-Panels.
+- **Panel: kompakt im Format von PROBLEM 6 (1560 x 640), eigener Look (Wunsch 26.12.2026)**: jede Sektion eine eigene Platte aus
+  geschliffenem Stahl (`drawPlate`), gefräste Metallregler mit cyanem Lichtring, Metallkappen auf den Fadern, Alu-Wangen. Nie quadratisch, kein
+  Holz, keine Teile aus PROBLEM 6. Kein 1:1-Nachbau des Roland-Panels, auch nicht mit leicht geänderter Anordnung.
 - Bauteile sind 3D-gerendert: `tools/parts/render_parts.py` (`pip install bpy`, `SAMPLES=110`), Bilder in `res/parts`. Nichts von Hand zeichnen.
 - `src/PluginEditor.cpp`, `Panel::build`: Reihen über `row(...)`, Abstände verteilt es selbst. Neue Bedienelemente nur dort eintragen.
 - Kleine Bildschirme (`Screen`, `Panel::probe`): Wellen und Filterkurve kommen aus einer eigenen Engine, nichts ist gemalt.

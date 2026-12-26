@@ -461,6 +461,74 @@ void drawPanelFace(juce::Graphics &g, juce::Rectangle<float> r, float sc, int se
     g.drawImage(im, r, RectanglePlacement::stretchToFit);
 }
 
+/* ------------------------------------------------------------------------ the ground steel --- */
+void drawPlate(juce::Graphics &g, juce::Rectangle<float> r, float sc, int seed)
+{
+    using namespace juce;
+    const float d = jlimit(1.0f, 3.0f, sc), dw = 1560.0f, dh = 640.0f;
+    const int w = jmax(2, (int)std::ceil(r.getWidth() * d)), h = jmax(2, (int)std::ceil(r.getHeight() * d));
+    for (int i = 5; i >= 1; i--) {               /* it stands a little proud: its shadow in the joint */
+        g.setColour(Colours::black.withAlpha(0.16f));
+        g.fillRoundedRectangle(r.translated(0.5f, 0.9f).expanded((float)i * 0.55f), 3.0f + (float)i * 0.5f);
+    }
+    Image im(Image::RGB, w, h, false, SoftwareImageType());
+    {
+        Image::BitmapData bd(im, Image::BitmapData::writeOnly);
+        Random rnd(seed);
+        /* the belt's marks: long strokes of every length laid over one another, all one way */
+        struct Coat { int gx; float a; std::vector<float> v; int off; };
+        Coat coat[3] = {{jmax(12, (int)(210.0f * d)), 0.55f, {}, 0}, {jmax(8, (int)(58.0f * d)), 0.50f, {}, 0}, {jmax(4, (int)(15.0f * d)), 0.30f, {}, 0}};
+        float slow = 0.0f;
+        const float tone = 1.0f + 0.05f * (rnd.nextFloat() - 0.5f), tilt = (rnd.nextFloat() - 0.5f) * 0.05f;   /* (each plate lies a hair differently in the light) */
+        for (int y = 0; y < h; y++) {
+            slow = slow * 0.90f + (rnd.nextFloat() - 0.5f) * 0.5f;
+            const float fy = (r.getY() + (float)y / d) / dh;
+            for (auto &c : coat) {
+                c.v.resize((size_t)(w / c.gx + 3));
+                for (auto &v : c.v)
+                    v = (rnd.nextFloat() - 0.5f) * 2.0f * c.a;
+                c.off = rnd.nextInt(c.gx);
+            }
+            const float dug = rnd.nextFloat() < 0.045f ? 0.9f : 0.0f;
+            const int dugAt = rnd.nextInt(w), dugTo = dugAt + (int)((30.0f + 260.0f * rnd.nextFloat()) * d);
+            uint8 *row8 = bd.getLinePointer(y);
+            for (int x = 0; x < w; x++) {
+                float st = 0.35f * slow;
+                for (auto &c : coat) {
+                    const int q = x + c.off, i = q / c.gx;
+                    const float f = (float)(q % c.gx) / (float)c.gx;
+                    st += c.v[(size_t)i] + f * (c.v[(size_t)i + 1] - c.v[(size_t)i]);
+                }
+                if (x > dugAt && x < dugTo)
+                    st -= dug;
+                /* the lamp stands on brushed steel as a tall, soft band; a second, weaker one from the window */
+                const float fx = (r.getX() + (float)x / d) / dw + tilt, lean = fx + 0.07f * fy;
+                const float b1 = (lean - 0.24f) / 0.17f, b2 = (lean - 0.80f) / 0.10f, b3 = (lean - 0.52f) / 0.045f;
+                const float lam = 0.150f * std::exp(-b1 * b1) + 0.090f * std::exp(-b2 * b2) + 0.034f * std::exp(-b3 * b3);
+                const float v = ((0.205f + lam) * (1.06f - 0.24f * fy)) * tone + st * (0.0235f + 0.170f * lam) + (rnd.nextFloat() - 0.5f) * 0.008f;
+                const auto c8 = [](float t) { return (uint8)jlimit(0, 255, (int)(t * 255.0f + 0.5f)); };
+                auto *px = (PixelRGB *)(row8 + x * bd.pixelStride);
+                px->setARGB(255, c8(v * 0.965f), c8(v), c8(v * 1.045f));
+            }
+        }
+    }
+    Graphics::ScopedSaveState ss(g);
+    Path cl;
+    cl.addRoundedRectangle(r, 3.0f);
+    g.reduceClipRegion(cl);
+    g.setOpacity(1.0f);
+    g.drawImage(im, r, RectanglePlacement::stretchToFit);
+    /* the broken edges: bright towards the lamp, dark away from it */
+    g.setColour(Colours::white.withAlpha(0.34f));
+    g.fillRect(r.withHeight(1.0f));
+    g.setColour(Colours::white.withAlpha(0.20f));
+    g.fillRect(r.withWidth(0.9f));
+    g.setColour(Colours::black.withAlpha(0.42f));
+    g.fillRect(r.withTop(r.getBottom() - 1.1f));
+    g.setColour(Colours::black.withAlpha(0.30f));
+    g.fillRect(r.withLeft(r.getRight() - 1.0f));
+}
+
 static const juce::Point<float> LAMP{0.66f, 0.7513f};      /* the way the light falls: from the upper left */
 /* ------------------------------------------------------------------------------ dust and fluff --- */
 /* Between the parts only: grains that settle low and gather along every edge, some in little
