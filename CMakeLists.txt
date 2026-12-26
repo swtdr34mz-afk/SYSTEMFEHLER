@@ -66,16 +66,32 @@ juce_add_plugin(Systemfehler
     BLUETOOTH_PERMISSION_TEXT "SYSTEMFEHLER uses Bluetooth to connect Bluetooth MIDI keyboards and controllers.")
 
 juce_add_binary_data(SystemfehlerData SOURCES
-    fonts/FiraSans-SemiBold.ttf
-    fonts/FiraSans-Bold.ttf
-    fonts/FiraSans-ExtraBold.ttf
+    fonts/SairaSemiCondensed-Medium.ttf
+    fonts/SairaSemiCondensed-SemiBold.ttf
     fonts/Michroma-Regular.ttf
     fonts/ShareTechMono-Regular.ttf
+    res/parts/knob0_0.png
+    res/parts/knob0_1.png
+    res/parts/knob1_0.png
+    res/parts/knob1_1.png
+    res/parts/knob2_0.png
+    res/parts/knob2_1.png
+    res/parts/knob3_0.png
+    res/parts/knob3_1.png
+    res/parts/cap0_0.png
+    res/parts/cap0_1.png
+    res/parts/cap1_0.png
+    res/parts/cap1_1.png
+    res/parts/slot.png
+    res/parts/led0.png
+    res/parts/led1.png
+    res/parts/key0.png
+    res/parts/key1.png
     res/parts/err0.png
     res/parts/err1.png
     res/swtdr34mz-tag.png)
 
-set(VS_SOURCES src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp src/ui/Render.cpp dsp/Engine.cpp dsp/Params.cpp dsp/Presets.cpp)
+set(VS_SOURCES src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp dsp/Engine.cpp dsp/Params.cpp dsp/Presets.cpp)
 target_sources(Systemfehler PRIVATE ${VS_SOURCES})
 target_include_directories(Systemfehler PRIVATE dsp src common)
 target_compile_definitions(Systemfehler PUBLIC

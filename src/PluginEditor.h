@@ -19,7 +19,7 @@ class SystemfehlerPanel : public juce::Component, private juce::Timer
 {
 public:
     std::function<void()> onTick;                /* (the editor's, 30 times a second) */
-    static constexpr int W = 1560, H = 640;   /* (PROBLEM 6's format) */
+    static constexpr int W = 1560, H = 640;   /* (as wide as PROBLEM 6) */
     enum Page { PG_PLAY, PG_PATCH, PG_KEYS, PG_CHORD, PG_GLOBAL, NPAGES };
     static constexpr int NCELLS = 8;
     explicit SystemfehlerPanel(SystemfehlerProcessor &);
@@ -65,11 +65,13 @@ private:
         juce::Rectangle<float> r;
         float size;
     };
-    struct Frame { juce::Rectangle<int> r; juce::String title; };
+    struct Head { juce::String title; juce::Rectangle<float> r; float tw; };
     std::vector<Legend> legends;
-    std::vector<Frame> frames;
-    std::vector<juce::Line<float>> lines;        /* (the strip's groups) */
-    std::vector<juce::Rectangle<float>> windows; /* the displays' */
+    std::vector<Head> heads;
+    std::vector<juce::Line<float>> lines, ticks;   /* (the knobs' middles; the sliders' scales) */
+    std::vector<juce::Point<float>> dots, slots;
+    std::vector<juce::Rectangle<float>> windows;   /* the displays' */
+    juce::Rectangle<float> nameAt;
     std::vector<szoom::Section> sections;
 
     juce::String shownLabel, shownValue, msg;

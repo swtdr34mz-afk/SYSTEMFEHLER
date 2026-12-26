@@ -91,9 +91,9 @@ int main()
         ed->setVisible(true);
         const float s = (float)ed->getWidth() / (float)SystemfehlerPanel::W;
         auto &panel = dynamic_cast<SystemfehlerEditor *>(ed.get())->getPanel();
-        for (auto *c : ed->getChildren())        /* "?" and Ko-fi sit over MASTER VOL from the first moment, before any resize */
+        for (auto *c : ed->getChildren())        /* "?" and Ko-fi sit beside the maker's tag from the first moment, before any resize */
             if (dynamic_cast<swtd::HelpButton *>(c) != nullptr || dynamic_cast<swtd::KofiButton *>(c) != nullptr)
-                CHECK(std::abs((float)c->getBounds().getCentreX() - 87.5f * s) < 20.0f * s && std::abs((float)c->getBounds().getCentreY() - 24.0f * s) < 3.0f, "a help button at %d %d", c->getBounds().getCentreX(), c->getBounds().getCentreY());
+                CHECK(std::abs((float)c->getBounds().getCentreX() - 1481.0f * s) < 22.0f * s && std::abs((float)c->getBounds().getCentreY() - 601.0f * s) < 3.0f, "a help button at %d %d", c->getBounds().getCentreX(), c->getBounds().getCentreY());
         auto press = [&](const juce::String &name, float dy) {
             juce::Point<float> at(-1.0f, -1.0f);
             for (auto &sp : panel.spots) if (sp.name == name) { at = sp.at * s; break; }
@@ -114,7 +114,7 @@ int main()
         struct K { const char *name; int param; };   /* every knob: up goes up, down comes down */
         const K knobs[] = {
             {"LFO WAVE", P_LFO_WAVE}, {"FADE TIME", P_LFO_FADE}, {"LFO RATE", P_LFO_RATE}, {"LFO PITCH", P_LFO_PITCH}, {"LFO FILTER", P_LFO_FILT}, {"LFO AMP", P_LFO_AMP},
-            {"PITCH ENV", P_PE_INT}, {"PITCH ATTACK", P_PE_A}, {"PITCH DECAY", P_PE_D}, {"ARP TYPE", P_ARP_TYPE}, {"ARP STEP", P_ARP_STEP}, {"ERROR AMOUNT", P_ERR_AMT}, {"CONDITION", P_COND},
+            {"PITCH ENV", P_PE_INT}, {"PITCH ATTACK", P_PE_A}, {"PITCH DECAY", P_PE_D}, {"ARP TYPE", P_ARP_TYPE}, {"ARP STEP", P_ARP_STEP}, {"ERROR AMOUNT", P_ERR_AMT}, {"AGE", P_COND}, {"PRE DELAY", P_RV_PRE},
             {"OSC 1 WAVE", P_O1_WAVE}, {"OSC 1 OCTAVE", P_O1_OCT}, {"OSC 1 COLOR", P_O1_COLOR}, {"OSC 1 COLOR MOD", P_O1_MOD}, {"OSC 1 COARSE TUNE", P_O1_COARSE}, {"OSC 1 FINE TUNE", P_O1_FINE}, {"CROSS MOD", P_O1_XMOD},
             {"OSC 2 WAVE", P_O2_WAVE}, {"OSC 2 OCTAVE", P_O2_OCT}, {"OSC 2 COLOR", P_O2_COLOR}, {"OSC 2 COLOR MOD", P_O2_MOD}, {"OSC 2 COARSE TUNE", P_O2_COARSE}, {"OSC 2 FINE TUNE", P_O2_FINE},
             {"OSC 3 WAVE", P_O3_WAVE}, {"OSC 3 COLOR", P_O3_COLOR}, {"OSC 3 TUNE", P_O3_TUNE}, {"OSC 1 LEVEL", P_MIX_1}, {"OSC 2 LEVEL", P_MIX_2}, {"OSC 3 LEVEL", P_MIX_3}, {"NOISE LEVEL", P_MIX_N},
@@ -174,7 +174,7 @@ int main()
         CHECK(p.value(1, P_RESO) == 1023 && p.value(0, P_RESO) == up, "RESO on LOWER: %d, UPPER %d", p.value(1, P_RESO), p.value(0, P_RESO));
         press("PANEL LOWER", 0.0f);
         CHECK(p.gvalue(G_EDIT) == 0, "LOWER pressed again");
-        press("PARTS PATCH", 0.0f);
+        press("PARTS SINGLE", 0.0f);
         CHECK(p.gvalue(G_DUAL) == 0 && p.gvalue(G_EDIT) == 0, "PATCH left LOWER on");
         p.setValue(1, P_RESO, PARAMS[P_RESO].def);
         press("OCTAVE UP", 0.0f);

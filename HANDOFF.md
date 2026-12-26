@@ -5,12 +5,11 @@ Erste komplette Version nach Vorbild des Roland SYSTEM-8 (Handbücher: Reference
 JUNO-106-Entsprechungen). Lokal grün unter Linux: Engine-, Programm-, Standard-Test, KnobTest, pluginval 8, ASan/UBSan (Engine).
 
 - `dsp/` Engine ohne JUCE: `Osc.h` (24 Wellen), `Filter.h` (8 Filter), `Fx.h`, `Engine.*`, `Params.*` (IDs nach dem Release nie ändern)
-- **Panel im Format und Stil von PROBLEM 6 (Wunsch vom 26.12.2026)**: 1560 x 640, vier Reihen gerahmter Sektionen, Tastenleiste, Nussbaumseiten. Der
-  erste Entwurf (1600 x 1116, eigene 3D-Regler mit Leuchtring) ist abgelehnt: nicht dahin zurück, nie quadratisch.
-- `src/ui/Look.cpp`, `src/ui/Render.cpp` = Baukasten aus PROBLEM 6 (ohne LCD-Skin). Dazu eigen: `drawFootLight` (Cyan unter den Reglern).
-- `src/PluginEditor.cpp`: `Panel::build`, Reihen über `row(...)`, Positionen verteilt es selbst. Neue Bedienelemente nur dort eintragen.
+- **Panel: Format von PROBLEM 6 (1560 x 640), eigener Look (Entscheidung 26.12.2026)**: schwarz gebürstet, cyaner Lichtring um jeden Regler, lange
+  Fader für die Hüllkurven, Alu-Wangen. Nie quadratisch, keine Teile oder Optik aus PROBLEM 6. Kein 1:1-Nachbau des Roland-Panels.
+- Bauteile sind 3D-gerendert: `tools/parts/render_parts.py` (`pip install bpy`, `SAMPLES=110`), Bilder in `res/parts`. Nichts von Hand zeichnen.
+- `src/PluginEditor.cpp`, `Panel::build`: Reihen über `row(...)`, Abstände verteilt es selbst. Neue Bedienelemente nur dort eintragen.
 - Kleine Bildschirme (`Screen`, `Panel::probe`): Wellen und Filterkurve kommen aus einer eigenen Engine, nichts ist gemalt.
-- ERROR-Taste ist 3D-gerendert: `tools/parts/render_parts.py` (`pip install bpy`), Bilder `res/parts/err0|1.png`.
 - Bilder: `-DSYSTEMFEHLER_SNAPSHOT=ON`, `SystemfehlerShot out.png scale seite [x y w h]` unter xvfb (3840x2160), SF_SET/SF_ZOOM/SF_WELCOME siehe Kopf.
 - Tests: `-DSYSTEMFEHLER_PTEST=ON`, `-DSWTD_STANDARD=ON`, `-DSWTD_KNOBS=ON`.
 

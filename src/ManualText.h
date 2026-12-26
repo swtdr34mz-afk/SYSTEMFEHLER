@@ -33,7 +33,7 @@ static const swtd::ManLine kManual[] = {
     { 'P', "What a model does not have goes dark.", "" },
     { 'S', "Error", "" },
     { 'P', "Now and then a voice slips: an octave up for a moment, a sag, a skipped beat, a crunch, the filter tripping. It always catches itself, and it never clicks. AMOUNT: how often and how badly.", "" },
-    { 'R', "CONDITION", "The synth's age. A different thing: it never rests." },
+    { 'R', "AGE", "The synth's years. A different thing: it never rests." },
     { 'S', "Keys", "" },
     { 'R', "CHORD MEMORY", "Hold a chord and click it: one key plays that chord from now on." },
     { 'R', "MONO", "Dark: poly. Lit: mono. Blinking: unison." },
