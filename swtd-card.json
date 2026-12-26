@@ -1,0 +1,13 @@
+{
+  "swtdCard": 1,
+  "plugin": "SYSTEMFEHLER",
+  "shelf": "SYNTH",
+  "kind": "synth",
+  "tile": { "code": "SYS", "name": "SYSTEM FEHLER", "body": "#1d1f21", "accent": "#4ab518" },
+  "pitch": "mpe",
+  "tip": {
+    "text": "Hold a chord, press ERROR and wait for the voices to slip. Then turn COLOR.",
+    "roles": ["pad", "bass", "lead", "weird"],
+    "genres": ["techno", "weird"]
+  }
+}
