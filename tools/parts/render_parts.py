@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""SYSTEMFEHLER's parts as real objects: modelled here, lit by one studio lamp at the upper left, rendered with Blender's Cycles.
-   pip install bpy;  python3 render_parts.py OUTDIR [knob|enc|cap|slot|led|key|err ...]
-   Lengths are panel units. The camera looks down on the panel, tilted a little (TILT) so that a tall part shows a sliver
-   of its body behind the cap; the picture is stretched by 1/cos so that round stays round. Every part that can light up
-   is rendered dark and lit: the light is really in it, and falls on what stands beside it."""
+"""SYSTEMFEHLER's ERROR button as a real object, its cap cracked: modelled here, lit by one studio lamp at the upper left,
+   rendered with Blender's Cycles, dark and lit.   pip install bpy;  python3 render_parts.py OUTDIR
+   Lengths are panel units; the camera is tilted a little (TILT), the picture stretched by 1/cos so that round stays round."""
 import bpy, math, sys, os, random
 from mathutils import Vector
-OUT = sys.argv[1]; WHAT = sys.argv[2:] or ["knob", "enc", "cap", "slot", "led", "key", "err"]
+OUT = sys.argv[1]
 CY = (0.020, 0.60, 0.88)                                              # the one light: cyan
 TILT = math.radians(-3)
 PPU = float(os.environ.get("PPU", "0"))
@@ -63,44 +61,6 @@ def mat(name, col, rough, metal=0.0, spec=0.5, bump=0.0, bscale=3.0, aniso=0.0, 
             nt.links.new(n2.outputs[0], r.inputs[0]); nt.links.new(r.outputs[0], p.inputs["Roughness"])
     return m
 
-def blasted(name, col):
-    """bead-blasted, anodised aluminium: a fine even grain of facets, some catching the lamp"""
-    m = mat(name, col, 0.50, 0.0, 0.5); nt = m.node_tree; p = nt.nodes["Principled BSDF"]
-    t = nt.nodes.new("ShaderNodeTexCoord")
-    v = nt.nodes.new("ShaderNodeTexVoronoi"); v.inputs["Scale"].default_value = 2.6; nt.links.new(t.outputs["Object"], v.inputs["Vector"])
-    n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 2.2; n.inputs["Detail"].default_value = 3; nt.links.new(t.outputs["Object"], n.inputs["Vector"])
-    b = nt.nodes.new("ShaderNodeBump"); b.inputs["Strength"].default_value = 0.55; b.inputs["Distance"].default_value = 0.10
-    nt.links.new(n.outputs[0], b.inputs["Height"]); nt.links.new(b.outputs[0], p.inputs["Normal"])
-    r = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(v.outputs["Color"], r.inputs[0])
-    q = nt.nodes.new("ShaderNodeValToRGB"); q.color_ramp.elements[0].color = (*[c * 0.62 for c in col], 1); q.color_ramp.elements[1].color = (*[c * 2.1 for c in col], 1)
-    e = q.color_ramp.elements.new(0.72); e.color = (*[c * 1.12 for c in col], 1)
-    nt.links.new(r.outputs[0], q.inputs[0]); nt.links.new(q.outputs[0], p.inputs["Base Color"]); return m
-
-def turned(name, col):
-    """an end faced on the lathe: rings so fine that the light fans out over it"""
-    m = mat(name, col, 0.30, 1.0, aniso=0.85); nt = m.node_tree; p = nt.nodes["Principled BSDF"]
-    g = nt.nodes.new("ShaderNodeTangent"); g.direction_type = "RADIAL"; g.axis = "Z"; nt.links.new(g.outputs[0], p.inputs["Tangent"])
-    t = nt.nodes.new("ShaderNodeTexCoord"); w = nt.nodes.new("ShaderNodeTexWave"); w.wave_type = "RINGS"; w.rings_direction = "Z"; w.inputs["Scale"].default_value = 1.1; w.inputs["Distortion"].default_value = 0.6
-    nt.links.new(t.outputs["Object"], w.inputs["Vector"]); b = nt.nodes.new("ShaderNodeBump"); b.inputs["Strength"].default_value = 0.12; b.inputs["Distance"].default_value = 0.1
-    nt.links.new(w.outputs[1], b.inputs["Height"]); nt.links.new(b.outputs[0], p.inputs["Normal"]); return m
-
-def lathe(s, prof, mats, seg=256, name="l"):
-    """prof: [(r, z, material of the ring up to the next point)]"""
-    v, f, mi = [], [], []
-    for r, z, _ in prof:
-        for i in range(seg):
-            a = 2 * math.pi * i / seg; v.append((r * math.cos(a), r * math.sin(a), z))
-    for k in range(len(prof) - 1):
-        for i in range(seg):
-            j = (i + 1) % seg; f.append((k * seg + i, k * seg + j, (k + 1) * seg + j, (k + 1) * seg + i)); mi.append(prof[k][2])
-    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f)
-    for m in mats: me.materials.append(m)
-    for i, p in enumerate(me.polygons): p.material_index = mi[i]; p.use_smooth = True
-    me.update(); o = bpy.data.objects.new(name, me); s.collection.objects.link(o)
-    try: me.set_sharp_from_angle(angle=math.radians(24))
-    except Exception: pass
-    return o
-
 def catcher(s, hole=None):
     if hole is None: bpy.ops.mesh.primitive_plane_add(size=1200)
     o = bpy.context.object; o.is_shadow_catcher = True
@@ -117,117 +77,6 @@ def render(s, name):
     e = ex[None, :] * ey[:, None]; e = e * e * (3 - 2 * e); al = a[..., 3] / 255
     al = np.where(al < 0.97, np.clip((al - 0.02) / 0.98, 0, 1) * e, al); a[..., 3] = al * 255; a[al <= 0] = 0
     Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8)).save(f, optimize=True)
-
-def ribbed(s, prof, ribs, mats, seg=None, name="r"):
-    """prof: [(r, z, depth of the ribs, material)]: a turned body whose side is milled with soft ribs"""
-    seg = seg or ribs * 10; v, f, mi = [], [], []
-    for r, z, d, _ in prof:
-        for i in range(seg):
-            a = 2 * math.pi * i / seg; w = (0.5 - 0.5 * math.cos(a * ribs)) ** 1.6; q = r - d * w
-            v.append((q * math.cos(a), q * math.sin(a), z))
-    for k in range(len(prof) - 1):
-        for i in range(seg):
-            j = (i + 1) % seg; f.append((k * seg + i, k * seg + j, (k + 1) * seg + j, (k + 1) * seg + i)); mi.append(prof[k][3])
-    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f)
-    for m in mats: me.materials.append(m)
-    for i, p in enumerate(me.polygons): p.material_index = mi[i]; p.use_smooth = True
-    me.update(); o = bpy.data.objects.new(name, me); s.collection.objects.link(o)
-    try: me.set_sharp_from_angle(angle=math.radians(38))
-    except Exception: pass
-    return o
-
-def soft(name, col, rough, grain=0.35):
-    """soft-touch plastic: a fine even grain, dull, with worn spots that shine a little"""
-    return mat(name, col, rough, 0.0, 0.45, bump=grain, bscale=3.4, rvar=0.10)
-
-def ring(s, r0, r1, z, lit, power=1.0):
-    """the light under a knob: a band of frosted acrylic let into the panel round its foot"""
-    m = mat("ring", (0.055, 0.061, 0.066) if not lit else (0.008, 0.10, 0.13), 0.40, 0.0, 0.5, bump=0.12, bscale=2.0, emit=CY if lit else None, power=0.72 * power)
-    hot = mat("hot", (0.02, 0.2, 0.24), 0.45, emit=(0.10, 0.80, 0.98), power=0.90 * power) if lit else m
-    lip = mat("lip", (0.006, 0.006, 0.007), 0.5)
-    mid = (r0 + r1) / 2
-    lathe(s, [(r1 + 1.1, 0.05, 2), (r1 + 0.1, 0.10, 0), (r1 - 0.2, z * 0.85, 0), (mid + 0.5, z, 1), (mid - 0.5, z, 0), (r0 + 0.2, z * 0.85, 0), (r0, 0.2, 2), (r0 - 2.5, 0.1, 2)], [m, hot, lip], 200)
-
-def knob(name, R, H, ppu, seed, cool, lit):
-    s = reset(); s.cycles.seed = seed; catcher(s)
-    ring(s, R * 1.13, R * 1.265, 1.3, lit)
-    side = mat("side", (0.0085, 0.0086, 0.0092), 0.40, 0.0, 0.5, bump=0.10, bscale=2.2, rvar=0.10)
-    cap = soft("cap", (0.020 + 0.003 * cool, 0.0205 + 0.003 * cool, 0.022 + 0.004 * cool), 0.50 - 0.06 * cool)
-    rim = mat("rim", (0.030, 0.031, 0.034), 0.26, 0.0, 0.6, rvar=0.06)
-    d = 0.062 * R
-    prof = [(R * 1.05, 0.3, d * 0.2, 0), (R * 1.045, 1.6, d, 0), (R * 1.0, H * 0.86, d, 0), (R * 0.975, H * 0.93, d * 0.75, 0), (R * 0.90, H * 0.955, 0, 2),
-            (R * 0.862, H * 0.985, 0, 2), (R * 0.845, H, 0, 2), (R * 0.815, H - 0.02, 0, 2), (R * 0.79, H - 0.32, 0, 1), (R * 0.55, H - 0.72, 0, 1), (R * 0.28, H - 0.95, 0, 1), (0.001, H - 1.0, 0, 1)]
-    o = ribbed(s, prof, 44, [side, cap, rim]); o.rotation_euler[2] = seed * 1.7
-    camera(s, R * 4.4, R * 4.4, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
-
-def encoder(name, R, H, ppu, seed, lit):
-    """VARIATION: an endless knob, wide and low, its top a bowl for a fingertip"""
-    s = reset(); s.cycles.seed = seed; catcher(s)
-    ring(s, R * 1.09, R * 1.195, 1.3, lit)
-    side = mat("side", (0.010, 0.0102, 0.011), 0.36, 0.0, 0.5, bump=0.06, bscale=2.0)
-    bowl = soft("bowl", (0.026, 0.0265, 0.029), 0.40, 0.18)
-    rim = mat("rim", (0.10, 0.105, 0.11), 0.24, 0.9, rvar=0.05)
-    pts = [(R * 1.03, 0.3, 0), (R * 1.02, H * 0.55, 0), (R * 0.985, H * 0.88, 2), (R * 0.95, H * 0.985, 2), (R * 0.925, H, 1)]
-    pts += [(R * 0.90 * math.cos(k * math.pi / 2 / 16), H - 0.1 - 3.6 * math.sin(k * math.pi / 2 / 16) ** 1.3, 1) for k in range(16)] + [(0.001, H - 3.7, 1)]
-    lathe(s, pts, [side, bowl, rim], 256)
-    camera(s, R * 4.2, R * 4.2, R * 0.30, H * math.tan(TILT) - R * 0.30, ppu); render(s, name)
-
-def box(s, w, h, z0, z1, bev, m, loc=(0, 0), seg=5):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(loc[0], loc[1], (z0 + z1) / 2)); o = bpy.context.object; o.scale = (w, h, z1 - z0)
-    bpy.ops.object.transform_apply(scale=True); b = o.modifiers.new("b", "BEVEL"); b.width = bev; b.segments = seg; o.data.materials.append(m)
-    for p in o.data.polygons: p.use_smooth = True
-    return o
-
-def fadercap(name, w, h, H, ppu, seed, lit):
-    """a slider's cap: two flanks rising to a ridge, a rod of acrylic let in along it"""
-    s = reset(); s.cycles.seed = seed; catcher(s)
-    body = soft("body", (0.018, 0.0185, 0.0205), 0.46, 0.28)
-    prof = [(-0.5, 0.0), (-0.5, 0.42), (-0.44, 0.56), (-0.20, 0.80), (-0.13, 1.0), (0.13, 1.0), (0.20, 0.80), (0.44, 0.56), (0.5, 0.42), (0.5, 0.0)]
-    v, f = [], []; n = len(prof)
-    for x in (-w / 2, w / 2):
-        for y, z in prof: v.append((x, y * h, 1.2 + z * (H - 1.2)))
-    for i in range(n - 1): f.append((i, i + 1, n + i + 1, n + i))
-    f += [tuple(range(n))[::-1], tuple(range(n, 2 * n))]
-    me = bpy.data.meshes.new("c"); me.from_pydata(v, [], f); me.materials.append(body); o = bpy.data.objects.new("c", me); s.collection.objects.link(o)
-    me.validate(); me.update(); b = o.modifiers.new("b", "BEVEL"); b.width = 0.75; b.segments = 4; b.limit_method = "ANGLE"; b.angle_limit = math.radians(20)
-    for p in me.polygons: p.use_smooth = True
-    rod = mat("rod", (0.24, 0.255, 0.265) if not lit else (0.01, 0.10, 0.13), 0.30, 0.0, 0.6, emit=(0.06, 0.74, 0.97) if lit else None, power=0.92)
-    box(s, w * 0.94, h * 0.12, H - 1.0, H + 0.45, 0.35, rod)
-    camera(s, w * 2.6, h * 4.0, w * 0.12, H * math.tan(TILT) - h * 0.45, ppu); render(s, name)
-
-def slotted(s, w, h, depth, size=700):
-    """the panel with a long round-ended hole, its walls and its dark floor"""
-    rr = w / 2; n = 48; ring = []
-    for i in range(n + 1): a = math.pi * i / n; ring.append((rr * math.cos(a), h / 2 - rr + rr * math.sin(a)))
-    for i in range(n + 1): a = math.pi + math.pi * i / n; ring.append((rr * math.cos(a), -h / 2 + rr + rr * math.sin(a)))
-    N = len(ring)
-    def out(k):                                                       # the same direction, on a far square
-        x, y = ring[k]; m = max(abs(x), abs(y) * 0.6, 1e-3); return (x / m * size, y / m * size)
-    v = [(x, y, 0) for x, y in ring] + [(*out(k), 0) for k in range(N)]
-    f = [(k, N + k, N + (k + 1) % N, (k + 1) % N) for k in range(N)]
-    me = bpy.data.meshes.new("p"); me.from_pydata(v, [], f); o = bpy.data.objects.new("p", me); s.collection.objects.link(o)
-    me.materials.append(mat("panel", (0.014, 0.014, 0.0145), 0.38)); o.is_shadow_catcher = True
-    b = 0.7                                                           # the rounded lip, the wall, the floor
-    off = lambda x, y, d: (x * (1 - d / max(math.hypot(x, y), 1e-3)), y * (1 - d / max(math.hypot(x, y), 1e-3)))
-    v = [(x * 1.004, y * 1.002, 0.02) for x, y in ring] + [(*off(x, y, b * 0.5), -b * 0.35) for x, y in ring] + [(*off(x, y, b * 0.8), -b) for x, y in ring] + [(*off(x, y, b * 0.8), -depth) for x, y in ring]
-    f = [(j * N + k, j * N + (k + 1) % N, (j + 1) * N + (k + 1) % N, (j + 1) * N + k) for j in range(3) for k in range(N)] + [tuple(range(3 * N, 4 * N))]
-    me = bpy.data.meshes.new("h"); me.from_pydata(v, [], f); me.materials.append(mat("lip", (0.05, 0.05, 0.05), 0.35, 0.0, 0.6)); me.materials.append(mat("dark", (0.010, 0.010, 0.010), 0.85, bump=1.0, bscale=1.3))
-    for i, q in enumerate(me.polygons): q.material_index = 0 if i < 2 * N else 1; q.use_smooth = i < 3 * N
-    o = bpy.data.objects.new("h", me); s.collection.objects.link(o)
-
-def slot(name, w, h, ppu):
-    s = reset(); s.cycles.seed = 5; slotted(s, w, h, 16)
-    camera(s, w + 24, h + 24, 0, 0, ppu); render(s, name)
-
-def led(name, on, ppu):
-    s = reset()
-    bpy.ops.mesh.primitive_plane_add(size=1200); o = bpy.context.object; o.is_shadow_catcher = True; o.data.materials.append(mat("panel", (0.014, 0.014, 0.0145), 0.38))
-    hole = mat("hole", (0.006, 0.006, 0.006), 0.5); lathe(s, [(3.9, 0.05, 0), (3.6, 0.12, 0), (0.001, 0.12, 0)], [hole], 64)
-    lens = mat("lens", (0.13, 0.145, 0.15) if not on else (0.02, 0.22, 0.28), 0.12, 0.0, 0.5, trans=0.0 if on else 0.35, emit=(0.012, 0.52, 0.82) if on else None, power=0.95)
-    lathe(s, [(3.1, 0.1, 0), (3.1, 0.7, 0)] + [(3.1 * math.cos(a * math.pi / 24), 0.7 + 1.7 * math.sin(a * math.pi / 24), 0) for a in range(1, 12)] + [(0.001, 2.4, 0)], [lens], 64)
-    if on:
-        lathe(s, [(1.5, 2.2, 0), (1.0, 2.46, 0), (0.001, 2.52, 0)], [mat("core", (1, 1, 1), 0.5, emit=(0.22, 0.86, 1.0), power=1.0)], 48)
-    camera(s, 24, 24, 0, 0, ppu); render(s, name)
 
 def rloft(s, w, h, r, prof, mats, name="k", per=12, dish=0.0):
     """a round-cornered solid from (inset, height, material) rings, the first at its foot, the last near its middle; closed.
@@ -303,19 +152,4 @@ def key(name, w, h, lit, ppu, tall=3.6, broken=False):
         if lit: rloft(s, w - 3, h - 3, 2, [(0, 0.7, 0), (0, 1.2, 0), (0.5, 1.25, 0)], [mat("bulb", (0, 0.1, 0.1), 0.5, emit=(0.80, 1.0, 1.0), power=6.0)], "bulb")
     camera(s, w + 40, h + 40, 0, 0, ppu); render(s, name)
 
-if "knob" in WHAT:
-    for i in range(int(os.environ.get("VARIANTS", "4"))):
-        for l in (0, 1): knob(f"knob{i}_{l}", 20.5, 16.5, PPU or 5, 11 + i, (0.0, 0.9, 0.45, -0.4)[i], bool(l))
-if "enc" in WHAT:
-    for l in (0, 1): encoder(f"enc_{l}", 27.0, 13.0, PPU or 5, 31, bool(l))
-if "cap" in WHAT:
-    for i in range(2):
-        for l in (0, 1): fadercap(f"cap{i}_{l}", 31.0, 17.0, 11.0, PPU or 6, 41 + i, bool(l))
-if "slot" in WHAT:
-    slot("slot", 9.0, 142.0, PPU or 4); slot("slots", 9.0, 104.0, PPU or 4)
-if "led" in WHAT:
-    led("led0", False, PPU or 8); led("led1", True, PPU or 8)
-if "key" in WHAT:
-    for l in (0, 1): key(f"key{l}", 38.0, 21.0, bool(l), PPU or 6)
-if "err" in WHAT:
-    for l in (0, 1): key(f"err{l}", 62.0, 46.0, bool(l), PPU or 5, 5.2, True)
+for l in (0, 1): key(f"err{l}", 62.0, 46.0, bool(l), PPU or 5, 5.2, True)

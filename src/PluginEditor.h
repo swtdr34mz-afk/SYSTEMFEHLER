@@ -19,7 +19,7 @@ class SystemfehlerPanel : public juce::Component, private juce::Timer
 {
 public:
     std::function<void()> onTick;                /* (the editor's, 30 times a second) */
-    static constexpr int W = 1600, H = 1116;
+    static constexpr int W = 1560, H = 640;   /* (PROBLEM 6's format) */
     enum Page { PG_PLAY, PG_PATCH, PG_KEYS, PG_CHORD, PG_GLOBAL, NPAGES };
     static constexpr int NCELLS = 8;
     explicit SystemfehlerPanel(SystemfehlerProcessor &);
@@ -39,6 +39,11 @@ public:
     void message(const juce::String &m);
     juce::String shown() const;                  /* (what the display's second line says now; empty: nothing touched) */
     juce::String textOf(juce::RangedAudioParameter *p) const;   /* a value in words */
+    juce::String wordFor(juce::RangedAudioParameter *p, int value) const;
+    std::vector<float> probe(int what, int part);   /* a small screen's picture */
+    /* every control's name and place (the tests press them) */
+    struct Spot { juce::String name; juce::Point<float> at; };
+    std::vector<Spot> spots;
     void programMenu(juce::Rectangle<int> screen);
     void stepProgram(int d);
     void writeDialog();
@@ -59,15 +64,12 @@ private:
         juce::String text;
         juce::Rectangle<float> r;
         float size;
-        int icon = -1;                           /* a wave symbol instead of text */
-        juce::Justification just = juce::Justification::centred;
-        int box = 0;                             /* 1: a frame round it, 2: printed the other way round */
     };
+    struct Frame { juce::Rectangle<int> r; juce::String title; };
     std::vector<Legend> legends;
-    std::vector<juce::Point<float>> slots;
-    std::vector<juce::Line<float>> lines;        /* the print between the sections */
-    std::vector<juce::Point<float>> dots;        /* the scales' ends */
-    std::vector<juce::Path> drawn;               /* (the envelopes' pictures) */
+    std::vector<Frame> frames;
+    std::vector<juce::Line<float>> lines;        /* (the strip's groups) */
+    std::vector<juce::Rectangle<float>> windows; /* the displays' */
     std::vector<szoom::Section> sections;
 
     juce::String shownLabel, shownValue, msg;
@@ -76,6 +78,7 @@ private:
     float faultNow = 0.0f;
     int pageNow = PG_PLAY;
     sfui::Look look;
+    std::unique_ptr<sf::Engine> prober;
     std::vector<std::unique_ptr<juce::Component>> comps;
     std::vector<Live *> live;
     juce::Image background;

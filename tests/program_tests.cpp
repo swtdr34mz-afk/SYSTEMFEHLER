@@ -82,23 +82,24 @@ int main()
         for (int i = 0; i < 3; i++) {
             std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor());
             auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
-            CHECK(ed->getWidth() <= juce::jmin(1600, area.getWidth()) && ed->getHeight() <= area.getHeight(), "window %d x %d", ed->getWidth(), ed->getHeight());
+            CHECK(ed->getWidth() <= juce::jmin(1560, area.getWidth()) && ed->getHeight() <= area.getHeight(), "window %d x %d", ed->getWidth(), ed->getHeight());
         }
     }
     {   /* the panel: clicks and drags arrive where the print says they do */
         p.setCurrentProgram(0);
         std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor());
         ed->setVisible(true);
-        const float s = (float)ed->getWidth() / 1600.0f;
-        auto col = [](int c) { return 44.0f + 108.0f * ((float)c + 0.5f); };
-        const float R1 = 164, R2 = 288, R3 = 412, S1 = 546, S2 = 656, R4 = 806, R5 = 930, R6 = 1054;
-        for (auto *c : ed->getChildren())        /* "?" and Ko-fi sit in the head from the first moment, before any resize */
+        const float s = (float)ed->getWidth() / (float)SystemfehlerPanel::W;
+        auto &panel = dynamic_cast<SystemfehlerEditor *>(ed.get())->getPanel();
+        for (auto *c : ed->getChildren())        /* "?" and Ko-fi sit over MASTER VOL from the first moment, before any resize */
             if (dynamic_cast<swtd::HelpButton *>(c) != nullptr || dynamic_cast<swtd::KofiButton *>(c) != nullptr)
-                CHECK(std::abs((float)c->getBounds().getCentreX() - 1421.0f * s) < 40.0f * s && std::abs((float)c->getBounds().getCentreY() - 39.0f * s) < 4.0f, "a help button at %d %d", c->getBounds().getCentreX(), c->getBounds().getCentreY());
-        auto press = [&](float x, float y, float dy) {
-            const juce::Point<float> at(x * s, y * s);
+                CHECK(std::abs((float)c->getBounds().getCentreX() - 87.5f * s) < 20.0f * s && std::abs((float)c->getBounds().getCentreY() - 24.0f * s) < 3.0f, "a help button at %d %d", c->getBounds().getCentreX(), c->getBounds().getCentreY());
+        auto press = [&](const juce::String &name, float dy) {
+            juce::Point<float> at(-1.0f, -1.0f);
+            for (auto &sp : panel.spots) if (sp.name == name) { at = sp.at * s; break; }
+            CHECK(at.x >= 0.0f, "no control called %s", name.toRawUTF8());
             auto *c = ed->getComponentAt(at);
-            CHECK(c != nullptr && c != ed.get(), "nothing at %.0f %.0f", x, y);
+            CHECK(c != nullptr && c != ed.get() && c != &panel, "nothing at %s", name.toRawUTF8());
             if (c == nullptr) return;
             const auto q = c->getLocalPoint(ed.get(), at);
             auto src = juce::Desktop::getInstance().getMainMouseSource();
@@ -110,68 +111,82 @@ int main()
             if (dy != 0.0f) c->mouseDrag(ev(q.translated(0.0f, dy)));
             c->mouseUp(ev(q.translated(0.0f, dy)));
         };
-        struct K { float x, y; int param; };     /* every knob: up goes up, down comes down */
+        struct K { const char *name; int param; };   /* every knob: up goes up, down comes down */
         const K knobs[] = {
-            {col(1), R2, P_LFO_FADE}, {col(1), R3, P_LFO_RATE}, {col(2), R1, P_LFO_PITCH}, {col(2), R2, P_LFO_FILT}, {col(2), R3, P_LFO_AMP}, {col(1), R1, P_LFO_WAVE},
-            {col(4), R1, P_O1_WAVE}, {col(5), R1, P_O1_OCT}, {col(4), R2, P_O1_COLOR}, {col(4), R3 + 4, P_O1_MOD}, {col(5), R2, P_O1_COARSE}, {col(5), R3, P_O1_FINE}, {col(3), R3, P_O1_XMOD},
-            {col(7), R1, P_O2_WAVE}, {col(8), R1, P_O2_OCT}, {col(7), R2, P_O2_COLOR}, {col(7), R3 + 4, P_O2_MOD}, {col(8), R2, P_O2_COARSE}, {col(8), R3, P_O2_FINE},
-            {col(9), R1, P_O3_WAVE}, {col(9), R2, P_O3_COLOR}, {col(9), R3, P_O3_TUNE}, {col(10), R1, P_MIX_1}, {col(11), R1, P_MIX_2}, {col(10), R2, P_MIX_3}, {col(11), R2, P_MIX_N}, {col(10), R3, P_COND},
-            {44 + 108 * 13, R1, P_PE_INT}, {col(1), S1, P_ARP_TYPE}, {col(2), S1, P_ARP_STEP}, {col(3), S1, P_PORTA},
-            {col(1), R4, P_CUTOFF}, {col(1), R5 + 2, P_F_TYPE}, {col(1), R6, P_HPF}, {col(0), R6, P_F_VEL}, {col(2), R4, P_RESO}, {col(3), R4, P_F_ENV}, {col(4), R4, P_F_KEY},
-            {col(5), R4, P_A_VEL}, {col(6), R4, P_TONE}, {col(7), R4, P_LEVEL}, {col(8), R4, P_FX_TYPE}, {col(8), R5, P_FX_TONE}, {col(8), R6, P_FX_DEPTH},
-            {col(9), R4, P_DC_TYPE}, {col(9), R5, P_DC_TIME}, {col(9), R6, P_DC_LEVEL}, {col(10), R4, P_RV_TYPE}, {col(10), R5, P_RV_TIME}, {col(10), R6, P_RV_LEVEL}, {col(12), R4, P_BEND_RNG}, {col(13), R5, P_ERR_AMT}};
+            {"LFO WAVE", P_LFO_WAVE}, {"FADE TIME", P_LFO_FADE}, {"LFO RATE", P_LFO_RATE}, {"LFO PITCH", P_LFO_PITCH}, {"LFO FILTER", P_LFO_FILT}, {"LFO AMP", P_LFO_AMP},
+            {"PITCH ENV", P_PE_INT}, {"PITCH ATTACK", P_PE_A}, {"PITCH DECAY", P_PE_D}, {"ARP TYPE", P_ARP_TYPE}, {"ARP STEP", P_ARP_STEP}, {"ERROR AMOUNT", P_ERR_AMT}, {"CONDITION", P_COND},
+            {"OSC 1 WAVE", P_O1_WAVE}, {"OSC 1 OCTAVE", P_O1_OCT}, {"OSC 1 COLOR", P_O1_COLOR}, {"OSC 1 COLOR MOD", P_O1_MOD}, {"OSC 1 COARSE TUNE", P_O1_COARSE}, {"OSC 1 FINE TUNE", P_O1_FINE}, {"CROSS MOD", P_O1_XMOD},
+            {"OSC 2 WAVE", P_O2_WAVE}, {"OSC 2 OCTAVE", P_O2_OCT}, {"OSC 2 COLOR", P_O2_COLOR}, {"OSC 2 COLOR MOD", P_O2_MOD}, {"OSC 2 COARSE TUNE", P_O2_COARSE}, {"OSC 2 FINE TUNE", P_O2_FINE},
+            {"OSC 3 WAVE", P_O3_WAVE}, {"OSC 3 COLOR", P_O3_COLOR}, {"OSC 3 TUNE", P_O3_TUNE}, {"OSC 1 LEVEL", P_MIX_1}, {"OSC 2 LEVEL", P_MIX_2}, {"OSC 3 LEVEL", P_MIX_3}, {"NOISE LEVEL", P_MIX_N},
+            {"FILTER TYPE", P_F_TYPE}, {"CUTOFF", P_CUTOFF}, {"RESONANCE", P_RESO}, {"HPF CUTOFF", P_HPF}, {"FILTER ENV", P_F_ENV}, {"FILTER KEY", P_F_KEY}, {"FILTER VELOCITY SENS", P_F_VEL},
+            {"AMP VELOCITY SENS", P_A_VEL}, {"TONE", P_TONE}, {"LEVEL", P_LEVEL}, {"EFFECT TYPE", P_FX_TYPE}, {"EFFECT TONE", P_FX_TONE}, {"EFFECT DEPTH", P_FX_DEPTH},
+            {"DELAY CHORUS TYPE", P_DC_TYPE}, {"DELAY CHORUS TIME", P_DC_TIME}, {"DELAY CHORUS FEEDBACK", P_DC_FB}, {"DELAY CHORUS LEVEL", P_DC_LEVEL}, {"REVERB TYPE", P_RV_TYPE}, {"REVERB TIME", P_RV_TIME}, {"REVERB LEVEL", P_RV_LEVEL},
+            {"FILTER ATTACK", P_FA}, {"FILTER DECAY", P_FD}, {"FILTER SUSTAIN", P_FS}, {"FILTER RELEASE", P_FR}, {"AMP ATTACK", P_AA}, {"AMP DECAY", P_AD}, {"AMP SUSTAIN", P_AS}, {"AMP RELEASE", P_AR}, {"PORTAMENTO", P_PORTA}};
         for (auto &k : knobs) {
             const int d = PARAMS[k.param].def;
-            press(k.x, k.y, -600.0f);
+            press(k.name, -600.0f);
             CHECK(p.value(0, k.param) == PARAMS[k.param].hi, "%s: up went to %d", PARAMS[k.param].id, p.value(0, k.param));
-            press(k.x, k.y, 1200.0f);
+            press(k.name, 1200.0f);
             CHECK(p.value(0, k.param) == PARAMS[k.param].lo, "%s: down went to %d", PARAMS[k.param].id, p.value(0, k.param));
             p.setValue(0, k.param, d);
         }
-        struct B { float x, y; int param; };     /* every switch: on, off */
-        const B switches[] = {{col(0), R3 - 18, P_LFO_KTRIG}, {col(0), R3 + 34, P_LFO_TENV}, {col(6), R3 - 18, P_O2_RING}, {col(6), R3 + 34, P_O2_SYNC}, {col(11), R3 - 2, P_NOISE}, {col(0), S1 - 6, P_ARP_ON},
-                              {col(4), S1 - 6, P_LEGATO}, {col(1), S2 + 6, P_CHORD}, {col(11), R4 - 2, P_TSYNC}, {col(13), R4 - 4, P_ERR_ON}};
+        struct B { const char *name; int param; };   /* every switch: on, off */
+        const B switches[] = {{"KEY TRIG", P_LFO_KTRIG}, {"TRIG ENV", P_LFO_TENV}, {"RING", P_O2_RING}, {"SYNC", P_O2_SYNC}, {"NOISE TYPE", P_NOISE}, {"ARPEGGIO", P_ARP_ON},
+                              {"LEGATO", P_LEGATO}, {"CHORD MEMORY", P_CHORD}, {"TEMPO SYNC", P_TSYNC}, {"ERROR", P_ERR_ON}};
         for (auto &b : switches) {
             const int d = p.value(0, b.param);
-            press(b.x, b.y, 0.0f);
+            press(b.name, 0.0f);
             CHECK(p.value(0, b.param) == !d, "%s: a click", PARAMS[b.param].id);
-            press(b.x, b.y, 0.0f);
+            press(b.name, 0.0f);
             CHECK(p.value(0, b.param) == d, "%s: a second click", PARAMS[b.param].id);
         }
-        for (int v = 0; v < 4; v++) {            /* VARIATION: a click steps on, round and round */
-            const int prm = v == 0 ? P_LFO_VAR : v == 1 ? P_O1_VAR : v == 2 ? P_O2_VAR : P_F_VAR, n = PARAMS[prm].hi - PARAMS[prm].lo + 1, d = p.value(0, prm);
+        const K vars[] = {{"LFO VARIATION", P_LFO_VAR}, {"OSC 1 VARIATION", P_O1_VAR}, {"OSC 2 VARIATION", P_O2_VAR}, {"FILTER VARIATION", P_F_VAR}};
+        for (auto &v : vars) {                   /* VARIATION: a click steps on, round and round */
+            const int n = PARAMS[v.param].hi - PARAMS[v.param].lo + 1, d = p.value(0, v.param);
             for (int i = 1; i <= n; i++) {
-                press(v == 3 ? col(0) : col(3 * v), v == 3 ? R5 : R2, 0.0f);
-                CHECK(p.value(0, prm) == PARAMS[prm].lo + (d - PARAMS[prm].lo + i) % n, "%s: step %d gave %d", PARAMS[prm].id, i, p.value(0, prm));
+                press(v.name, 0.0f);
+                CHECK(p.value(0, v.param) == PARAMS[v.param].lo + (d - PARAMS[v.param].lo + i) % n, "%s: step %d gave %d", PARAMS[v.param].id, i, p.value(0, v.param));
             }
         }
+        const K lists[] = {{"LFO VARIATION", P_LFO_VAR}, {"LFO WAVE", P_LFO_WAVE}, {"ARP TYPE", P_ARP_TYPE}, {"ARP STEP", P_ARP_STEP}, {"OSC 1 VARIATION", P_O1_VAR}, {"OSC 1 OCTAVE", P_O1_OCT}, {"OSC 1 COLOR MOD", P_O1_MOD},
+                           {"OSC 2 VARIATION", P_O2_VAR}, {"OSC 2 OCTAVE", P_O2_OCT}, {"OSC 2 COLOR MOD", P_O2_MOD}, {"OSC 3 WAVE", P_O3_WAVE}, {"FILTER VARIATION", P_F_VAR}, {"EFFECT TYPE", P_FX_TYPE}, {"DELAY CHORUS TYPE", P_DC_TYPE}, {"REVERB TYPE", P_RV_TYPE}};
+        for (auto &l : lists) {                  /* a lamp clicked is that choice */
+            const int d = p.value(0, l.param);
+            for (int i = PARAMS[l.param].hi - PARAMS[l.param].lo; i >= 0; i--) {
+                press(juce::String(l.name) + " #" + juce::String(i), 0.0f);
+                CHECK(p.value(0, l.param) == PARAMS[l.param].lo + i, "%s: lamp %d gave %d", PARAMS[l.param].id, i, p.value(0, l.param));
+            }
+            p.setValue(0, l.param, d);
+        }
         for (int m : {MD_ACHTER, MD_SECHSER, MD_SYSTEM}) {
-            press(col(9 + m), S1 + 6, 0.0f);
+            press(m == MD_ACHTER ? "MODEL ACHTER" : m == MD_SECHSER ? "MODEL SECHSER" : "MODEL SYSTEM", 0.0f);
             CHECK(p.value(0, P_MODEL) == m, "MODEL %d is %d", m, p.value(0, P_MODEL));
         }
         for (int want : {VM_MONO, VM_UNISON, VM_POLY}) {
-            press(col(4), S2 + 6, 0.0f);
+            press("KEY MODE", 0.0f);
             CHECK(p.value(0, P_VMODE) == want, "KEY MODE %d, not %d", p.value(0, P_VMODE), want);
         }
-        press(col(10), S2 + 6, 0.0f);            /* LAYER, the panel on LOWER: it edits that part, and only that */
-        press(col(12) - 26, S2 + 6, 0.0f);
+        press("PARTS LAYER", 0.0f);            /* LAYER, the panel on LOWER: it edits that part, and only that */
+        press("PANEL LOWER", 0.0f);
         CHECK(p.gvalue(G_DUAL) == 1 && p.gvalue(G_TYPE) == PT_LAYER && p.gvalue(G_EDIT) == 1, "LAYER and LOWER: %d %d %d", p.gvalue(G_DUAL), p.gvalue(G_TYPE), p.gvalue(G_EDIT));
         const int up = p.value(0, P_RESO);
-        press(col(2), R4, -600.0f);
+        press("RESONANCE", -600.0f);
         CHECK(p.value(1, P_RESO) == 1023 && p.value(0, P_RESO) == up, "RESO on LOWER: %d, UPPER %d", p.value(1, P_RESO), p.value(0, P_RESO));
-        press(col(9), S2 + 6, 0.0f);
+        press("PANEL LOWER", 0.0f);
+        CHECK(p.gvalue(G_EDIT) == 0, "LOWER pressed again");
+        press("PARTS PATCH", 0.0f);
         CHECK(p.gvalue(G_DUAL) == 0 && p.gvalue(G_EDIT) == 0, "PATCH left LOWER on");
         p.setValue(1, P_RESO, PARAMS[P_RESO].def);
-        press(col(3) + 26, S2 + 6, 0.0f);
+        press("OCTAVE UP", 0.0f);
         CHECK(p.gvalue(G_OCTAVE) == 1, "OCTAVE UP");
-        press(col(3) - 26, S2 + 6, 0.0f);
+        press("OCTAVE DOWN", 0.0f);
         CHECK(p.gvalue(G_OCTAVE) == 0, "OCTAVE DOWN");
         {   /* CHORD MEMORY with a chord held: that chord is learned */
             juce::AudioBuffer<float> b(2, 256);
             juce::MidiBuffer m;
             for (int n : {50, 57, 60, 65}) m.addEvent(juce::MidiMessage::noteOn(1, n, 0.8f), 0);
             p.processBlock(b, m);
-            press(col(1), S2 + 6, 0.0f);
+            press("CHORD MEMORY", 0.0f);
             CHECK(p.value(0, P_CHORD) == 1 && p.value(0, P_CH1) == 0 && p.value(0, P_CH1 + 1) == 7 && p.value(0, P_CH1 + 2) == 10 && p.value(0, P_CH1 + 3) == 15 && p.value(0, P_CH1 + 4) == CH_NONE,
                   "chord learned: %d: %d %d %d %d %d", p.value(0, P_CHORD), p.value(0, P_CH1), p.value(0, P_CH1 + 1), p.value(0, P_CH1 + 2), p.value(0, P_CH1 + 3), p.value(0, P_CH1 + 4));
             m.clear();
